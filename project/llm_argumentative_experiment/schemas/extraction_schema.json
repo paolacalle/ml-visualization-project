@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Direct counterexample extraction",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["counterexample"],
+  "properties": {
+    "counterexample": {
+      "description": "Binary coding derives from status. Present maps to 1, absent to 0, and the other statuses to missing.",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "op_claim", "reply_span"],
+          "properties": {
+            "status": {"type": "string", "enum": ["present"]},
+            "op_claim": {"type": "string", "minLength": 1},
+            "reply_span": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "op_claim", "reply_span"],
+          "properties": {
+            "status": {"type": "string", "enum": ["absent", "uncertain", "not_applicable"]},
+            "op_claim": {"type": "null"},
+            "reply_span": {"type": "null"}
+          }
+        }
+      ]
+    }
+  }
+}
