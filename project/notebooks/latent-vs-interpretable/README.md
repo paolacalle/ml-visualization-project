@@ -1,6 +1,6 @@
 # Latent vs. interpretable features
 
-Plan: [plan.md](plan.md). Status: step 1 (feature library) built.
+Plan: [plan.md](plan.md). Status: steps 1 (feature library) and 2 (frozen embeddings) built.
 
 ## Step 1: interpretable feature library
 
@@ -36,3 +36,23 @@ sentence-aligned chunks of up to 200 words, and the comment's score is the word-
   `courtesy_rate` and treat `polite_score` as noisy.
 - The rhetoric (ethos / pathos / logos) scores come from an unvalidated zero-shot model, so treat them as rough proxies.
 - Most count features scale with length, so apply the step 3 controls before reading anything into them.
+
+## Step 2: frozen LLM embeddings
+
+```bash
+.venv/bin/python project/notebooks/latent-vs-interpretable/extract_embeddings.py --limit 200   # timing test
+.venv/bin/python project/notebooks/latent-vs-interpretable/extract_embeddings.py               # ~45-85 min (MPS)
+.venv/bin/python project/notebooks/latent-vs-interpretable/check_embeddings.py                 # alignment + probes
+```
+
+Qwen2.5-1.5B (base), bfloat16 on MPS, same cleaned text as the features, truncated at 512 tokens (10.4% of the
+17,310 comments over 100 words are cut). For layers 4, 8, ..., 28 the hidden states are averaged over each comment's tokens
+**excluding position 0**: its activation is ~300x the typical token's in layers 4-24 (attention sink), so including
+it would make the mean mostly a function of 1/n_tokens, i.e. length. Output in
+`project/data/processed/cmv-embeddings/qwen2.5-1.5b/` (`layer_XX.npy` float16, `index.parquet` with `comment_id`,
+`n_tokens`, `truncated`, `text_sha1`; `run.json`). Resumable via `shards/`.
+
+Checks (`results/embedding_checks_qwen2.5-1.5b.csv`): all rows join to the library, 0 text-hash mismatches,
+all finite. Raw embeddings predict log length with R^2 0.60-0.87 (peak layer 16) and delta with AUC 0.64-0.66,
+vs 0.645 for the 20 features without time (time is not in the text) and 0.637 for length alone. Step 3 controls are needed
+before reading anything into this.
