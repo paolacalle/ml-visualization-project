@@ -8,6 +8,12 @@ A bare disagreement, an example consistent with the claim,
 or a broad alternative explanation without a specific conflicting case is insufficient.
 Evaluate the relationship between the claim and the case without fact-checking.
 
+When a reply quotes or paraphrases the OP, identify which part of the reply supplies its own specific case. A restatement of the OP's position, a question about it, or a description of what would follow from it is insufficient on its own. For "present", the reply quote must contain the case itself and enough context to show how it conflicts with the OP claim.
+
+Example OP claim: "Every bus on this route stops at Pine Street."
+- Reply: "You're saying every bus stops at Pine Street. That seems unlikely." Label "absent". The reply repeats the claim and expresses doubt.
+- Reply: "Yesterday I took the express bus on this route, and it passed Pine Street without stopping." Label "present". The express bus is a specific case that conflicts with the claim.
+
 Return one JSON object with a single key, "counterexample". Its value has three fields, "status", "op_claim", and "reply_span".
 
 - Use "present" when a case qualifies. Copy the clearest challenged claim as one exact, contiguous substring from either the OP title or body into "op_claim". Copy one exact, contiguous substring that contains the case from the opening reply into "reply_span". Preserve spelling, punctuation, and whitespace.

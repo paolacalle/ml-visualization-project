@@ -1,0 +1,2 @@
+# Install after the repository requirements.
+jsonschema>=4,<5
