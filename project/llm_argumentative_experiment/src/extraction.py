@@ -103,6 +103,8 @@ def main() -> None:
         seed=args.seed,
     )
     print(json.dumps({"input_id": args.input_id, **extraction}, ensure_ascii=False, indent=2))
+    if extraction["validation"] != "passed":
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
