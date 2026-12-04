@@ -5,7 +5,7 @@ from collections.abc import Mapping
 import json
 from pathlib import Path
 
-from jsonschema import Draft7Validator
+from jsonschema import Draft7Validator, ValidationError
 
 from .models.qwen import generate_json
 
@@ -20,20 +20,21 @@ DIRECT_SCHEMA = EXPERIMENT / "schemas/extraction_schema.json"
 def validate_counterexample_grounding(
     extraction: Mapping[str, Mapping[str, str | None]],
     model_input: Mapping[str, str],
-) -> None:
-    """Raise ValueError if a schema-validated result has ungrounded quotes."""
+) -> dict[str, list[str] | bool] | None:
+    """Report exact matches for both quotes in a schema-validated result."""
     counterexample = extraction["counterexample"]
     if counterexample["status"] != "present":
-        return
+        return None
 
     op_claim = counterexample["op_claim"]
-    op_sources = (model_input["op_title"], model_input["op_body"])
-    if not op_claim or not op_claim.strip() or not any(op_claim in text for text in op_sources):
-        raise ValueError("op_claim must be an exact quote from the OP title or body.")
-
     reply_span = counterexample["reply_span"]
-    if not reply_span or not reply_span.strip() or reply_span not in model_input["opening_reply"]:
-        raise ValueError("reply_span must be an exact quote from the opening reply.")
+    return {
+        "op_claim_sources": [
+            field for field in ("op_title", "op_body")
+            if op_claim and op_claim.strip() and op_claim in model_input[field]
+        ],
+        "reply_span_matches": bool(reply_span and reply_span.strip() and reply_span in model_input["opening_reply"]),
+    }
 
 
 def parse_direct_response(raw: str, validator: Draft7Validator) -> dict:
@@ -46,18 +47,40 @@ def parse_direct_response(raw: str, validator: Draft7Validator) -> dict:
     return extraction
 
 
+def assess_direct_response(raw: str, validator: Draft7Validator, model_input: Mapping[str, str]) -> dict:
+    """Keep Qwen's response and distinguish proposed evidence from a validated label."""
+    try:
+        extraction = parse_direct_response(raw, validator)
+    except (ValidationError, ValueError) as error:
+        return {
+            "validation": "failed", "failure_stage": "schema", "error": str(error),
+            "counterexample": None, "raw_response": raw,
+        }
+
+    grounding = validate_counterexample_grounding(extraction, model_input)
+    if grounding is not None and not all(grounding.values()):
+        return {
+            "validation": "failed", "failure_stage": "grounding",
+            "error": "One or more proposed quotes do not match the source text exactly.",
+            "counterexample": None, "candidate_counterexample": extraction["counterexample"],
+            "grounding": grounding, "raw_response": raw,
+        }
+    return {
+        "validation": "passed", "failure_stage": None, "grounding": grounding,
+        "raw_response": raw, **extraction,
+    }
+
+
 def run_direct_extraction(
     row: Mapping[str, str], model: Path, runtime: Path, gpu_layers: str = "auto", *, seed: int = 42,
 ) -> dict:
-    """Run Qwen once and return the result after schema and grounding checks."""
+    """Run Qwen once and return the response with its validation findings."""
     model_input = {field: row[field] for field in INPUT_FIELDS}
     prompt = DIRECT_PROMPT.read_text(encoding="utf-8")
     schema = json.loads(DIRECT_SCHEMA.read_text(encoding="utf-8"))
     Draft7Validator.check_schema(schema)
     raw = generate_json(model_input, prompt, schema, model, runtime, gpu_layers, seed=seed)
-    extraction = parse_direct_response(raw, Draft7Validator(schema))
-    validate_counterexample_grounding(extraction, model_input)
-    return extraction
+    return assess_direct_response(raw, Draft7Validator(schema), model_input)
 
 
 def main() -> None:
