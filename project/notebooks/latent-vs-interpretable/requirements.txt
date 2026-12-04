@@ -1,0 +1,3 @@
+# Latent-vs-interpretable extras, on top of the root and fallacy-model requirements:
+#   python -m pip install -r project/notebooks/latent-vs-interpretable/requirements.txt
+vaderSentiment==3.3.2
