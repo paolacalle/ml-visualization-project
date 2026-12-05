@@ -1,0 +1,68 @@
+version: "1.0"
+
+features:
+
+  claim_count:
+    type: count
+    extraction: graph
+    category: argument_construction
+    definition: >
+      Number of distinct reply nodes with
+      the claim role.
+
+  premise_count:
+    type: count
+    extraction: graph
+    category: argument_construction
+    definition: >
+      Number of distinct reply nodes with
+      the premise role.
+
+  concession:
+    type: boolean
+    extraction: graph
+    category: opposing_viewpoint_engagement
+    definition: >
+      Whether a reply component concedes
+      an OP proposition.
+
+  causal_reasoning:
+    type: boolean
+    extraction: llm
+    category: argument_construction
+    definition: >
+      Connects a cause to an effect.
+
+  counterexample:
+    type: boolean
+    extraction: llm
+    category: counterargument
+    definition: >
+      Presents a specific example that
+      challenges a general proposition.
+
+  personal_anecdote:
+    type: boolean
+    extraction: llm
+    category: evidence
+    definition: >
+      Uses personal experience as support
+      for an argumentative proposition.
+
+  reframing:
+    type: boolean
+    extraction: llm
+    category: persuasive_strategy
+    definition: >
+      Changes the conceptual perspective
+      through which an issue is evaluated.
+
+  reasoning_development:
+    type: ordinal
+    extraction: llm
+    category: argument_quality
+    allowed_values: [0, 1, 2]
+    rubric:
+      0: No supporting reasoning.
+      1: Supporting reasoning is present but underdeveloped.
+      2: Supporting reasoning is clearly developed.
