@@ -1,6 +1,6 @@
 # Latent vs. interpretable features
 
-Plan: [plan.md](plan.md). Status: steps 1-3 (feature library, frozen embeddings, confound controls) built.
+Plan: [plan.md](plan.md). Status: steps 1-3 built; step 4c (delta prediction comparison) done.
 
 ## Step 1: interpretable feature library
 
@@ -88,3 +88,30 @@ Within-post AUC (only pairs in the same post) is within 0.015 of the pooled AUC 
 are removed from *every* feature (not just dropped as columns), the interpretable features keep only a small delta
 signal. That residual is lower than the 0.566 of the earlier refit without length and time, whose other features
 still carried length.
+
+## Step 4c: delta prediction, features vs. embedding vs. both
+
+```bash
+.venv/bin/python project/notebooks/latent-vs-interpretable/compare_delta.py                       # 57-feature library
+.venv/bin/python project/notebooks/latent-vs-interpretable/compare_delta.py --features logreg20   # ~20 min each
+```
+
+Same sample, folds and controls as step 3. Every model is ridge (RidgeCV) on standardized inputs; "both" stacks the
+inner-CV scores of the feature and embedding models with a 2-input logistic regression. 1,000 post-clustered
+bootstrap resamples, paired for the gains. Results: `results/delta_comparison_{library,logreg20}.csv`.
+
+Pooled AUC, 57-feature library vs. the best layer (20). Gains are vs. features, with 95% CIs:
+
+| Variant | Features | Embedding L20 | Both | Both - features |
+|---|---|---|---|---|
+| raw | 0.708 | 0.669 | 0.712 | +0.004 [+0.002, +0.006] |
+| within | 0.724 | 0.679 | 0.728 | +0.005 [+0.002, +0.007] |
+| within_resid | 0.546 | 0.577 | 0.578 | **+0.032 [+0.022, +0.042]** |
+
+- Without controls, the features win (they include time since post, which is not in the text), and the embedding
+  adds almost nothing (+0.000 to +0.006 at every layer).
+- With length, time and depth removed, every layer beats the features: gains of +0.016 to +0.032 over the library
+  and +0.029 to +0.046 over the 20 logreg features, all with CIs above 0. Middle layers (12-20) do best.
+- In within_resid, "both" is about equal to the embedding alone (within 0.003): the features' residual signal is
+  already contained in the embedding, and the embedding holds extra signal the features miss.
+- Within-post AUC gains match the pooled gains (within 0.005), so the gain is not driven by differences between posts.
