@@ -93,6 +93,40 @@ components:
       negative:
         - "That is all I have to say."
 
+  question:
+    definition: >
+      An explicit inquiry that contributes to the
+      argumentative discussion by seeking clarification,
+      challenging reasoning, introducing an alternative
+      perspective, or encouraging reconsideration.
+
+    inclusion_criteria:
+      - Seeks clarification of a position or assumption.
+      - Challenges a claim, premise, or conclusion.
+      - Encourages reconsideration of a viewpoint.
+      - Exposes a potential contradiction.
+      - Includes rhetorical questions with argumentative relevance.
+      - Introduces an alternative or hypothetical scenario
+        through inquiry.
+
+    exclusion_criteria:
+      - Greetings or conversational pleasantries.
+      - Questions unrelated to the argument.
+      - Procedural or administrative questions.
+      - Quoted questions that the author is not themselves asking.
+
+    examples:
+      positive:
+        - "What evidence supports that assumption?"
+        - "Would your argument still hold if tuition were lower?"
+        - "How do you reconcile those two positions?"
+        - "Why should access to education depend on income?"
+
+      negative:
+        - "How are you doing?"
+        - "Can someone explain how to award a delta?"
+        - "Did my comment go through?"
+
 rules:
   allow_multiple_roles: true
   require_exact_text_span: true
