@@ -1,0 +1,27 @@
+version: "1.0"
+
+components:
+  claim:
+    definition: >
+      A proposition asserted by the author that
+      contributes to the argument.
+
+  premise:
+    definition: >
+      A proposition presented as a reason to
+      accept another proposition.
+
+  conclusion:
+    definition: >
+      A proposition presented as following
+      from one or more supporting reasons.
+
+  evidence:
+    definition: >
+      Information presented to substantiate
+      an argumentative proposition.
+
+rules:
+  allow_multiple_roles: true
+  require_exact_text_span: true
+  allow_implicit_components: false
