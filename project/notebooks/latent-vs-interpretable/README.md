@@ -1,6 +1,6 @@
 # Latent vs. interpretable features
 
-Plan: [plan.md](plan.md). Status: steps 1 (feature library) and 2 (frozen embeddings) built.
+Plan: [plan.md](plan.md). Status: steps 1-3 (feature library, frozen embeddings, confound controls) built.
 
 ## Step 1: interpretable feature library
 
@@ -56,3 +56,35 @@ Checks (`results/embedding_checks_qwen2.5-1.5b.csv`): all rows join to the libra
 all finite. Raw embeddings predict log length with R^2 0.60-0.87 (peak layer 16) and delta with AUC 0.64-0.66,
 vs 0.645 for the 20 features without time (time is not in the text) and 0.637 for length alone. Step 3 controls are needed
 before reading anything into this.
+
+## Step 3: confound controls
+
+```bash
+.venv/bin/python project/notebooks/latent-vs-interpretable/check_controls.py   # ~30 min if the machine stays awake
+```
+
+`controls.py` applies one of three variants to any matrix (features or embeddings): `raw`; `within` (minus the post
+mean); `within_resid` (also residualized on within-post-centered splines of log words, log tokens, log hours since
+post, and depth dummies 0..5+; coefficients fit on train folds only). Comment score is not a confound (it is counted
+after the discussion and is partly an outcome). Sample: 16,696 comments over 100 words in the 3,999 posts with >= 2 such
+comments; same rows for every variant.
+
+**Confound probes on embeddings** (`results/control_checks_confounds.csv`, out-of-fold R^2 for log words):
+linear 0.74-0.92 raw, 0.000 after `within_resid` (by construction). Nonlinear (boosting on 50 PCs) falls from
+0.37-0.81 to 0.015-0.105 (highest at layer 4). So some length information survives in nonlinear form. Linear probes
+cannot use it (their score is uncorrelated with any spline of length), but nonlinear views (UMAP, the fine-tuned
+model) can. Time since post is barely in the text (R^2 ~0.05 raw); depth ~0.2 raw (replies read differently).
+
+**Feature-only delta baselines** (`results/control_checks_delta_features.csv`, L2 logistic, 95% post-bootstrap CIs):
+
+| Features | raw | within | within_resid |
+|---|---|---|---|
+| 20 logreg features | 0.706 [0.697, 0.716] | 0.721 [0.711, 0.731] | 0.531 [0.520, 0.541] |
+| 19 without time | 0.646 | 0.659 | 0.531 |
+| length only | 0.637 | 0.653 | n/a |
+| 57-feature library | 0.709 [0.699, 0.718] | 0.724 [0.714, 0.734] | 0.546 [0.535, 0.555] |
+
+Within-post AUC (only pairs in the same post) is within 0.015 of the pooled AUC throughout. Once length, time and depth
+are removed from *every* feature (not just dropped as columns), the interpretable features keep only a small delta
+signal. That residual is lower than the 0.566 of the earlier refit without length and time, whose other features
+still carried length.
