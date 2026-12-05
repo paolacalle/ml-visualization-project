@@ -1,0 +1,33 @@
+version: "1.0"
+
+relationships:
+  supports:
+    definition: >
+      The source provides a reason to accept
+      the target proposition.
+
+  attacks:
+    definition: >
+      The source challenges the target
+      proposition or its justification.
+
+  concedes:
+    definition: >
+      The source acknowledges the validity
+      of an opposing proposition.
+
+  qualifies:
+    definition: >
+      The source introduces a condition,
+      exception or limitation to the target.
+
+  references:
+    definition: >
+      The source explicitly refers to the
+      target proposition.
+
+rules:
+  directed: true
+  allow_multiple_relationships: true
+  allow_self_loops: false
+  require_textual_grounding: true
