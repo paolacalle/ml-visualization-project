@@ -1,6 +1,6 @@
 # Latent vs. interpretable features
 
-Plan: [plan.md](plan.md). Status: steps 1-3 built; step 4c (delta prediction comparison) done.
+Plan: [plan.md](plan.md). Status: steps 1-4 done (frozen model); report in `figures/latent_report.html`.
 
 ## Step 1: interpretable feature library
 
@@ -115,3 +115,40 @@ Pooled AUC, 57-feature library vs. the best layer (20). Gains are vs. features, 
 - In within_resid, "both" is about equal to the embedding alone (within 0.003): the features' residual signal is
   already contained in the embedding, and the embedding holds extra signal the features miss.
 - Within-post AUC gains match the pooled gains (within 0.005), so the gain is not driven by differences between posts.
+
+## Step 4a: which features can be read out of the embedding
+
+`probe_features.py` (~4 min): one multi-target ridge per layer and control variant predicts every feature (controlled
+like the embedding) from the embedding; out-of-fold R^2 in `results/probe_matrix.csv`.
+**Surface features** (word length, "I" / "you", negation, inline quotes, questions) reach R^2 0.8-0.94 and peak at
+**layer 4**. **Meaning-level features** (politeness, rhetoric, fallacies, insults) peak at **layers 12-28**, with R^2
+0.15-0.40. Moral words are barely decodable (R^2 <= 0.09; rare tokens are diluted by mean pooling).
+
+## Step 4b: how much of the embedding the features explain
+
+`explain_embedding.py` (~4 min, layer 20). The 57 features explain 12.6% / 10.0% / 8.3% of the embedding's variation
+(raw / within / controlled; mean R^2 over standardized dimensions). The embedding's delta score is split into a
+feature-explained part and the rest. With full controls, the features explain 28% of it; the explained part
+has AUC 0.548 [0.536, 0.558], the unexplained part 0.559 [0.549, 0.570]. No single principal direction carries much (the
+strongest has delta AUC 0.463): the signal is spread across many directions. Outputs: `results/embedding_coverage.csv`,
+`results/delta_split.csv`, `results/pc_table_L20.csv`, per-comment scores in
+`cmv-embeddings/qwen2.5-1.5b/analysis/delta_scores_L20.parquet`.
+
+## Step 4d: map, clusters, comments to read
+
+`explore_embedding.py` (~2 min): UMAP of the top 50 PCs (raw and controlled), k-means (k = 8) on the controlled PCs,
+example comments. The 2-D position does not predict within-post length (R^2 0.001). Cluster delta rates range from 22.7%
+(first person, personal / emotional, short words) to 33.5% (long words, emphasis, logos), against 28.7% overall
+(`results/cluster_table_L20.csv`). The small separate island is 148 comments opening with a numbered list ("1) ...")
+and has an average delta rate.
+
+## Report
+
+```bash
+.venv/bin/python project/notebooks/latent-vs-interpretable/build_report.py   # -> figures/latent_report.html (5.4 MB)
+```
+
+Self-contained HTML (template: `report_template.html`): AUC-by-layer chart with control and feature-set toggles,
+feature x layer probe heatmap, coverage and delta-split charts, PC scatter, interactive UMAP (color by delta,
+unexplained score, cluster rate, length, 13 features; hover preview), cluster table with example comments, and
+comment cards for the unexplained-score extremes and the top delta PCs.

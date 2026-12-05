@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What does an LLM see in CMV comments that interpretable features miss?</title>
+<style>
+  :root { color-scheme: light dark; }
+  .viz-root {
+    --surface-1:#ffffff; --surface-2:#f6f6f6; --text-primary:#191919; --text-secondary:#666666;
+    --grid:#e4e4e4; --axis:#b8b8b8; --tip-bg:#ffffff; --tip-border:#8a8a8a;
+    --s1:#257de0; --s2:#f47230; --s3:#00b894;
+    --pos:#257de0; --neg:#ec4647; --mid:#efefef; --null:#c4c4c4;
+    --seq-lo:#eef5fe; --seq-hi:#0e3d7e;
+    background:var(--surface-1); color:var(--text-primary);
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root {
+      --surface-1:#191919; --surface-2:#222222; --text-primary:#efefef; --text-secondary:#9c9c9c;
+      --grid:#2e2e2e; --axis:#555555; --tip-bg:#2c2c2c; --tip-border:#7a7a7a;
+      --s1:#338ced; --s2:#e76624; --s3:#00a888;
+      --pos:#338ced; --neg:#eb6263; --mid:#383838; --null:#4a4a4a;
+      --seq-lo:#1f2833; --seq-hi:#9dc8f7;
+    }
+  }
+  body { margin:0; font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#fff; }
+  @media (prefers-color-scheme: dark) { body { background:#191919; } }
+  .viz-root { padding:32px 40px 64px; max-width:1320px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 4px; font-weight:650; }
+  h2 { font-size:18px; margin:48px 0 4px; font-weight:650; padding-top:16px; border-top:1px solid var(--grid); }
+  h3 { font-size:15px; margin:24px 0 4px; font-weight:650; }
+  p.sub, .note { color:var(--text-secondary); margin:0 0 12px; max-width:900px; }
+  .note b, p.sub b { color:var(--text-primary); }
+  .tiles { display:flex; gap:14px; flex-wrap:wrap; margin:18px 0 0; }
+  .tile { background:var(--surface-2); border-radius:8px; padding:10px 16px; min-width:170px; }
+  .tile b { display:block; font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .tile span { color:var(--text-secondary); font-size:12px; }
+  svg text { fill:var(--text-primary); font-size:12px; }
+  svg .sec { fill:var(--text-secondary); }
+  svg .grid { stroke:var(--grid); }
+  svg .axis { stroke:var(--axis); }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 6px; align-items:center; }
+  .tabs .lbl { font-size:12px; color:var(--text-secondary); margin-right:4px; }
+  .tab { font:inherit; font-size:12px; border:1px solid var(--axis); background:var(--surface-1); color:var(--text-primary);
+         padding:4px 11px; border-radius:999px; cursor:pointer; }
+  .tab:hover { background:var(--surface-2); }
+  .tab[aria-pressed="true"] { background:var(--text-primary); color:var(--surface-1); border-color:var(--text-primary); }
+  select { font:inherit; font-size:12px; padding:3px 6px; border-radius:6px; border:1px solid var(--axis);
+           background:var(--surface-1); color:var(--text-primary); }
+  .legend { display:flex; align-items:center; gap:14px; margin:4px 0 8px; font-size:12px; color:var(--text-secondary); flex-wrap:wrap; }
+  .legend i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:5px; }
+  .legend .dot { width:9px; height:9px; border-radius:50%; }
+  .legend .ring { width:7px; height:7px; border-radius:50%; background:none !important; border:2px solid var(--s2); }
+  .ramp { width:200px; height:10px; border-radius:2px; display:inline-block; vertical-align:middle; }
+  .row2 { display:flex; gap:32px; flex-wrap:wrap; align-items:flex-start; }
+  #tip { position:fixed; pointer-events:none; background:var(--tip-bg); color:var(--text-primary); border:1px solid var(--tip-border);
+         border-radius:6px; padding:8px 11px; font-size:13px; line-height:1.45; box-shadow:0 4px 16px rgba(0,0,0,.35);
+         display:none; z-index:2147483647; max-width:360px; }
+  #tip .k { color:var(--text-secondary); }
+  details { margin-top:10px; } summary { cursor:pointer; color:var(--text-secondary); font-size:13px; }
+  table { border-collapse:collapse; margin-top:8px; font-size:12px; font-variant-numeric:tabular-nums; }
+  th, td { padding:4px 14px 4px 0; text-align:left; border-bottom:1px solid var(--grid); vertical-align:top; }
+  th { font-weight:600; }
+  td.nw, .tab { white-space:nowrap; }
+  .chip { display:inline-block; font-size:11px; padding:1px 7px; border-radius:999px; background:var(--surface-2); margin:1px 3px 1px 0; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr)); gap:16px; margin-top:12px; }
+  .card { background:var(--surface-2); border-radius:8px; padding:12px 14px; }
+  .card .meta { font-size:12px; color:var(--text-secondary); margin-bottom:6px; }
+  .card .meta b { color:var(--text-primary); }
+  .card .txt { font-size:12.5px; line-height:1.6; white-space:pre-wrap; max-height:260px; overflow:auto; }
+  .badge { display:inline-block; font-size:11px; font-weight:600; padding:0 7px; border-radius:999px; border:1px solid var(--axis); }
+  .badge.d { border-color:var(--pos); }
+  canvas { display:block; border-radius:6px; background:var(--surface-1); cursor:crosshair; }
+  .colhead { display:flex; gap:20px; }
+  .colhead > div { flex:1; min-width:0; }
+</style>
+</head>
+<body>
+<div class="viz-root" id="root">
+  <h1>What does an LLM see in CMV comments that interpretable features miss?</h1>
+  <p class="sub">Frozen <b>Qwen2.5-1.5B</b> embeddings (mean of token states at 7 layers) vs. <b>57 interpretable features</b> (length, timing, hedges,
+  sources, fallacies, questions, pronouns, quoting, formatting, sentiment, politeness, toxicity, rhetoric), on <span id="n"></span> comments of more
+  than 100 words in posts with at least two such comments. Everything is cross-validated with folds split by post, and every result comes in three
+  <b>control versions</b>: <b>raw</b>; <b>within post</b> (each post's average removed: compares comments in the same thread);
+  <b>controlled</b> (also length, time since post and depth regressed out of both sides).</p>
+  <div class="tiles" id="tiles"></div>
+
+  <h2>1. Does the LLM predict deltas better than the features? (step 4c)</h2>
+  <p class="note">Delta prediction AUC (0.5 = chance) by layer. "Both" stacks the two models. Shaded bands are 95% post-clustered bootstrap CIs.
+  Without controls the features win, mostly through length and time since post (time is not in the text). <b>With full controls every layer beats the
+  features, and adding the features to the embedding adds nothing</b>: the features' residual signal is already inside the embedding.</p>
+  <div class="tabs" id="c-variant"><span class="lbl">Control</span></div>
+  <div class="tabs" id="c-fs"><span class="lbl">Feature set</span></div>
+  <div class="legend" id="c-legend"></div>
+  <div id="c-chart"></div>
+  <details><summary>Table view</summary><div id="c-table"></div></details>
+
+  <h2>2. Which features can be read out of the LLM, and where? (step 4a)</h2>
+  <p class="note">Out-of-fold R² of a ridge probe predicting each feature from each layer's embedding (the feature gets the same control as the
+  embedding). <b>Surface features</b> (word length, "I" / "you", negation, questions) are almost perfectly readable at <b>layer 4</b>;
+  <b>meaning-level features</b> (politeness, rhetoric, fallacies, insults) peak in the <b>middle-late layers</b>. Low values for model-based features are
+  ambiguous: the feature itself may be noisy.</p>
+  <div class="tabs" id="h-variant"><span class="lbl">Control</span></div>
+  <div class="legend"><span>R²</span><span>0</span><span class="ramp" id="h-ramp"></span><span>1</span><span style="margin-left:14px">▲ best layer</span></div>
+  <div id="h-chart" style="overflow-x:auto"></div>
+
+  <h2>3. How much of the LLM do the features explain, and where is the delta signal? (step 4b, layer <span class="L"></span>)</h2>
+  <div class="tiles" id="cov-tiles"></div>
+  <div class="row2">
+    <div>
+      <h3>Delta score, split into the part the features explain and the rest</h3>
+      <p class="note" style="max-width:520px">The embedding's delta score is regressed on the features. With full controls, the features explain only
+      <b><span id="r2s"></span></b> of it, and the <b>unexplained part predicts deltas at least as well</b> as the explained part.</p>
+      <div class="legend"><span><i class="dot" style="background:var(--s2)"></i>embedding score</span>
+        <span><i class="dot" style="background:var(--s1)"></i>part explained by features</span>
+        <span><i class="ring"></i>unexplained part</span></div>
+      <div id="split-chart"></div>
+    </div>
+    <div>
+      <h3>Principal directions of the controlled embedding</h3>
+      <p class="note" style="max-width:520px">Each dot is one of the top 50 PCs (size = share of variance). Right = well explained by the features;
+      away from the 0.5 line = predicts deltas. No single direction carries much: the signal is spread out. Click a labeled PC to read its extremes (section 6).</p>
+      <div id="pc-chart"></div>
+    </div>
+  </div>
+
+  <h2>4. Map of the controlled embedding (step 4d)</h2>
+  <p class="note">UMAP of the top 50 PCs of the layer-<span class="L"></span> embedding, one dot per comment. Hover for a preview.
+  Numbers mark the 8 k-means clusters (section 5). Check: the 2-D position predicts within-post length with R² <b><span id="lenr2"></span></b> (controlled map),
+  so length is not what the map shows. The small island on the right is 148 comments that open with a numbered list ("1) ...");
+  its delta rate (27.7%) matches the average. Points are drawn in a fixed random order, so neither class is drawn on top. Feature colors are percentiles of the raw feature.</p>
+  <div class="tabs" id="m-layout"><span class="lbl">Layout</span></div>
+  <div class="tabs"><span class="lbl">Color by</span><select id="m-color"></select></div>
+  <div class="legend" id="m-legend"></div>
+  <canvas id="map" width="900" height="640" style="width:900px;height:640px;max-width:100%"></canvas>
+
+  <h2>5. Clusters</h2>
+  <p class="note">k-means (k = 8) on the controlled PCs. Delta rate with 95% post-bootstrap CI against the overall rate (dashed line). The feature chips
+  show the features most above / below average in the cluster (z-scores of controlled features). Expand a row to read comments near the centroid.</p>
+  <div id="clusters"></div>
+
+  <h2>6. Read the comments the features miss</h2>
+  <p class="note"><b>Unexplained delta score</b>: what the embedding predicts about a delta beyond what the features can account for. High = "the LLM
+  expects a delta, the features don't". Comments are random picks from the top / bottom 3% (120-400 words), so they are typical rather than freak cases.
+  Also: both ends of the PCs with the most delta signal.</p>
+  <div class="tabs" id="ex-tabs"><span class="lbl">Show</span></div>
+  <div id="ex-note" class="note"></div>
+  <div class="colhead" id="ex-cards"></div>
+
+  <div id="tip"></div>
+</div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const X = D.explore, P = X.points;
+const root = document.getElementById('root');
+const css = v => getComputedStyle(root).getPropertyValue(v).trim();
+const VAR = ['raw', 'within', 'within_resid'];
+const VLAB = {raw: 'Raw', within: 'Within post', within_resid: 'Controlled'};
+const fmt = (x, d = 3) => (x == null || Number.isNaN(x)) ? '–' : (+x).toFixed(d);
+const pctf = x => (100 * x).toFixed(1) + '%';
+const el = (tag, attrs = {}, kids = []) => { const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k === 'html') e.innerHTML = v; else e.setAttribute(k, v); }
+  for (const k of [].concat(kids)) if (k != null) e.append(k); return e; };
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+// tooltip
+const tip = document.getElementById('tip');
+function showTip(html, ev) { tip.innerHTML = html; tip.style.display = 'block';
+  const r = tip.getBoundingClientRect(); let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14; if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
+const hideTip = () => tip.style.display = 'none';
+
+function tabs(id, options, current, onPick) {
+  const box = document.getElementById(id);
+  const btns = options.map(([val, label]) => { const b = el('button', {class: 'tab', 'aria-pressed': String(val === current), text: label});
+    b.onclick = () => { btns.forEach(x => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true'); onPick(val); };
+    box.append(b); return b; });
+}
+
+// color helpers
+const hex2rgb = h => { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+const mix = (a, b, t) => { const A = hex2rgb(a), B = hex2rgb(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+const seq = t => mix(css('--seq-lo'), css('--seq-hi'), Math.max(0, Math.min(1, t)));
+const div = t => t < 0.5 ? mix(css('--neg'), css('--mid'), t / 0.5) : mix(css('--mid'), css('--pos'), (t - 0.5) / 0.5);  // 0 red .. 1 blue
+
+// ---------- header ----------
+document.getElementById('n').textContent = X.points.delta.length.toLocaleString();
+document.querySelectorAll('.L').forEach(e => e.textContent = D.layer);
+const lib = D.delta.library;
+const get = (rows, v, L, m) => rows.find(r => r.variant === v && r.layer === L && r.model === m);
+const cr = v => get(lib, v, D.layer, 'features'), ce = v => get(lib, v, D.layer, 'embedding'), cb = v => get(lib, v, D.layer, 'both');
+const cov = Object.fromEntries(D.coverage.map(r => [r.variant, r]));
+const spl = Object.fromEntries(D.split.map(r => [r.variant, r]));
+[[fmt(cr('within_resid').auc), 'features, controlled AUC'],
+ [fmt(ce('within_resid').auc), `LLM layer ${D.layer}, controlled AUC`],
+ ['+' + fmt(cb('within_resid').gain_auc), `both vs. features [${fmt(cb('within_resid').gain_lo)}, ${fmt(cb('within_resid').gain_hi)}]`],
+ [pctf(cov.within_resid.mean_r2_dims), 'of the LLM embedding explained by features'],
+ [pctf(spl.within_resid.r2_score_from_features), "of the LLM's delta score explained by features"]]
+  .forEach(([b, s]) => document.getElementById('tiles').append(el('div', {class: 'tile'}, [el('b', {text: b}), el('span', {text: s})])));
+
+// ---------- 1. AUC by layer ----------
+const C = {variant: 'within_resid', fs: 'library'};
+const SER = [['features', 'Features', '--s1'], ['embedding', 'LLM embedding', '--s2'], ['both', 'Both', '--s3']];
+tabs('c-variant', VAR.map(v => [v, VLAB[v]]), C.variant, v => { C.variant = v; drawC(); });
+tabs('c-fs', [['library', '57-feature library'], ['logreg20', '20 logreg features']], C.fs, v => { C.fs = v; drawC(); });
+document.getElementById('c-legend').append(...SER.map(([, lab, c]) => el('span', {html: `<i style="background:var(${c})"></i>${lab}`})));
+function drawC() {
+  const rows = D.delta[C.fs].filter(r => r.variant === C.variant);
+  const layers = [...new Set(rows.map(r => r.layer))].sort((a, b) => a - b);
+  const W = 760, H = 320, m = {l: 52, r: 120, t: 14, b: 40}, w = W - m.l - m.r, h = H - m.t - m.b;
+  const lo = Math.min(...rows.map(r => r.auc_lo)), hi = Math.max(...rows.map(r => r.auc_hi));
+  const y0 = Math.floor((lo - 0.01) * 50) / 50, y1 = Math.ceil((hi + 0.01) * 50) / 50;
+  const xs = i => m.l + (layers.length === 1 ? w / 2 : i * w / (layers.length - 1)), ys = v => m.t + h - (v - y0) / (y1 - y0) * h;
+  const svg = sv('svg', {width: W, height: H, role: 'img', 'aria-label': 'Delta AUC by layer'});
+  for (let t = y0; t <= y1 + 1e-9; t += 0.02) {
+    svg.append(sv('line', {x1: m.l, x2: m.l + w, y1: ys(t), y2: ys(t), class: 'grid'}));
+    const tx = sv('text', {x: m.l - 8, y: ys(t) + 4, 'text-anchor': 'end', class: 'sec'}); tx.textContent = t.toFixed(2); svg.append(tx); }
+  if (y0 <= 0.5) { svg.append(sv('line', {x1: m.l, x2: m.l + w, y1: ys(0.5), y2: ys(0.5), class: 'axis', 'stroke-dasharray': '4 3'})); }
+  layers.forEach((L, i) => { const tx = sv('text', {x: xs(i), y: H - 18, 'text-anchor': 'middle', class: 'sec'}); tx.textContent = L; svg.append(tx); });
+  const xl = sv('text', {x: m.l + w / 2, y: H - 2, 'text-anchor': 'middle', class: 'sec'}); xl.textContent = 'Qwen layer'; svg.append(xl);
+  const labels = [];
+  for (const [key, lab, c] of SER) {
+    const pts = layers.map(L => rows.find(r => r.layer === L && r.model === key));
+    const band = pts.map((p, i) => `${xs(i)},${ys(p.auc_hi)}`).concat(pts.map((p, i) => `${xs(i)},${ys(p.auc_lo)}`).reverse());
+    svg.append(sv('polygon', {points: band.join(' '), fill: css(c), opacity: 0.13}));
+    svg.append(sv('polyline', {points: pts.map((p, i) => `${xs(i)},${ys(p.auc)}`).join(' '), fill: 'none', stroke: css(c), 'stroke-width': 2}));
+    pts.forEach((p, i) => svg.append(sv('circle', {cx: xs(i), cy: ys(p.auc), r: 3.5, fill: css(c), stroke: css('--surface-1'), 'stroke-width': 2})));
+    labels.push([ys(pts[pts.length - 1].auc), lab]);
+  }
+  labels.sort((a, b) => a[0] - b[0]); for (let i = 1; i < labels.length; i++) labels[i][0] = Math.max(labels[i][0], labels[i - 1][0] + 15);
+  labels.forEach(([y, lab]) => { const tx = sv('text', {x: m.l + w + 10, y: y + 4}); tx.textContent = lab; svg.append(tx); });
+  const cross = sv('line', {y1: m.t, y2: m.t + h, class: 'axis', visibility: 'hidden'}); svg.append(cross);
+  const hit = sv('rect', {x: m.l - 20, y: m.t, width: w + 40, height: h, fill: 'transparent'}); svg.append(hit);
+  hit.addEventListener('mousemove', ev => {
+    const bx = svg.getBoundingClientRect(); const i = Math.max(0, Math.min(layers.length - 1, Math.round((ev.clientX - bx.left - m.l) / (w / Math.max(1, layers.length - 1)))));
+    cross.setAttribute('x1', xs(i)); cross.setAttribute('x2', xs(i)); cross.setAttribute('visibility', 'visible');
+    const L = layers[i]; const r = k => rows.find(x => x.layer === L && x.model === k);
+    showTip(`<b>Layer ${L}</b> · ${VLAB[C.variant]}<br>` + SER.map(([k, lab]) => { const q = r(k);
+      return `${lab}: <b>${fmt(q.auc)}</b> <span class="k">[${fmt(q.auc_lo)}, ${fmt(q.auc_hi)}]${k !== 'features' ? ' · gain ' + (q.gain_auc >= 0 ? '+' : '') + fmt(q.gain_auc) : ''}</span>`; }).join('<br>')
+      + `<br><span class="k">within-post AUC: ${SER.map(([k]) => fmt(r(k).within_auc)).join(' / ')}</span>`, ev); });
+  hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+  document.getElementById('c-chart').replaceChildren(svg);
+  const t = el('table'); t.append(el('tr', {}, ['Layer', 'Features', 'Embedding', 'Both', 'Both − features [95% CI]'].map(s => el('th', {text: s}))));
+  layers.forEach(L => { const r = k => rows.find(x => x.layer === L && x.model === k);
+    t.append(el('tr', {}, [L, fmt(r('features').auc), fmt(r('embedding').auc), fmt(r('both').auc),
+      `${fmt(r('both').gain_auc)} [${fmt(r('both').gain_lo)}, ${fmt(r('both').gain_hi)}]`].map(s => el('td', {text: s})))); });
+  document.getElementById('c-table').replaceChildren(t);
+}
+
+// ---------- 2. heatmap ----------
+let HV = 'within_resid';
+tabs('h-variant', VAR.map(v => [v, VLAB[v]]), HV, v => { HV = v; drawH(); });
+function drawH() {
+  document.getElementById('h-ramp').style.background = `linear-gradient(90deg, ${seq(0)}, ${seq(1)})`;
+  const rows = D.probe.filter(r => r.variant === HV && r.r2 != null);
+  const layers = [...new Set(rows.map(r => r.layer))].sort((a, b) => a - b);
+  const byF = {}; rows.forEach(r => (byF[r.feature] ??= {group: r.group, v: {}}).v[r.layer] = r.r2);
+  const best = f => Math.max(...Object.values(byF[f].v));
+  const gmean = {}; Object.keys(byF).forEach(f => (gmean[byF[f].group] ??= []).push(best(f)));
+  const gm = g => gmean[g].reduce((a, b) => a + b, 0) / gmean[g].length;
+  const feats = Object.keys(byF).sort((a, b) => gm(byF[b].group) - gm(byF[a].group) || byF[a].group.localeCompare(byF[b].group) || best(b) - best(a));
+  const cw = 54, ch = 15, lw = 250, gw = 90, top = 24;
+  const svg = sv('svg', {width: lw + gw + cw * layers.length + 60, height: top + ch * feats.length + 10, role: 'img', 'aria-label': 'Probe R² heatmap'});
+  layers.forEach((L, j) => { const t = sv('text', {x: lw + gw + j * cw + cw / 2, y: 14, 'text-anchor': 'middle', class: 'sec'}); t.textContent = 'L' + L; svg.append(t); });
+  let prevG = null;
+  feats.forEach((f, i) => {
+    const y = top + i * ch, g = byF[f].group;
+    if (g !== prevG) { if (prevG) svg.append(sv('line', {x1: 0, x2: lw + gw + cw * layers.length, y1: y, y2: y, class: 'grid'}));
+      const gt = sv('text', {x: lw + 6, y: y + 11, class: 'sec'}); gt.textContent = g; svg.append(gt); prevG = g; }
+    const ft = sv('text', {x: lw - 6, y: y + 11, 'text-anchor': 'end'}); ft.textContent = f; svg.append(ft);
+    const bL = layers.reduce((a, L) => byF[f].v[L] > byF[f].v[a] ? L : a, layers[0]);
+    layers.forEach((L, j) => {
+      const v = byF[f].v[L]; const r = sv('rect', {x: lw + gw + j * cw + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 2, fill: seq(v)});
+      r.addEventListener('mousemove', ev => showTip(`<b>${esc(f)}</b> <span class="k">(${esc(g)})</span><br>${esc(D.feature_desc[f] || '')}<br>layer ${L}, ${VLAB[HV]}: R² <b>${fmt(v)}</b>${L === bL ? ' (best layer)' : ''}`, ev));
+      r.addEventListener('mouseleave', hideTip); svg.append(r);
+      if (L === bL) { const t = sv('text', {x: lw + gw + j * cw + cw / 2, y: y + 11, 'text-anchor': 'middle', fill: v > 0.55 ? css('--surface-1') : css('--text-primary'), 'font-size': 9}); t.textContent = '▲'; t.style.pointerEvents = 'none'; svg.append(t); }
+    });
+    const vt = sv('text', {x: lw + gw + layers.length * cw + 8, y: y + 11, class: 'sec'}); vt.textContent = fmt(best(f), 2); svg.append(vt);
+  });
+  document.getElementById('h-chart').replaceChildren(svg);
+}
+
+// ---------- 3. coverage, split, PCs ----------
+const covBox = document.getElementById('cov-tiles');
+VAR.forEach(v => covBox.append(el('div', {class: 'tile'}, [el('b', {text: pctf(cov[v].mean_r2_dims)}),
+  el('span', {text: `of embedding variation explained by features (${VLAB[v].toLowerCase()}); top-50 PCs: ${pctf(cov[v].r2_pcs_var_weighted)}`})])));
+document.getElementById('r2s').textContent = pctf(spl.within_resid.r2_score_from_features);
+(function drawSplit() {
+  const items = [['embedding', 'embedding score', '--s2', true], ['explained', 'explained by features', '--s1', true], ['unexplained', 'unexplained part', '--s2', false]];
+  const W = 520, rh = 22, gap = 14, lw = 170, m = {t: 8, b: 30}, H = m.t + VAR.length * ((items.length + 1) * rh + gap) + m.b;
+  const x0 = 0.5, x1 = 0.7, xs = v => lw + (v - x0) / (x1 - x0) * (W - lw - 20);
+  const svg = sv('svg', {width: W, height: H, role: 'img', 'aria-label': 'Delta AUC of the embedding score split'});
+  for (let t = x0; t <= x1 + 1e-9; t += 0.05) { svg.append(sv('line', {x1: xs(t), x2: xs(t), y1: m.t, y2: H - m.b, class: 'grid'}));
+    const tx = sv('text', {x: xs(t), y: H - m.b + 16, 'text-anchor': 'middle', class: 'sec'}); tx.textContent = t.toFixed(2); svg.append(tx); }
+  const xl = sv('text', {x: lw + (W - lw - 20) / 2, y: H - 2, 'text-anchor': 'middle', class: 'sec'}); xl.textContent = 'delta AUC'; svg.append(xl);
+  let y = m.t;
+  VAR.forEach(v => {
+    const g = sv('text', {x: 0, y: y + 14, 'font-weight': 650}); g.textContent = VLAB[v]; svg.append(g); y += rh;
+    items.forEach(([k, lab, c, filled]) => {
+      const r = spl[v], cy = y + rh / 2, a = r[k + '_auc'], lo = r[k + '_auc_lo'], hi = r[k + '_auc_hi'];
+      const t = sv('text', {x: lw - 8, y: cy + 4, 'text-anchor': 'end', class: 'sec'}); t.textContent = lab; svg.append(t);
+      svg.append(sv('line', {x1: xs(lo), x2: xs(hi), y1: cy, y2: cy, stroke: css(c), 'stroke-width': 2}));
+      const dot = sv('circle', {cx: xs(a), cy, r: 5, fill: filled ? css(c) : css('--surface-1'), stroke: css(c), 'stroke-width': 2}); svg.append(dot);
+      const hit = sv('rect', {x: lw, y: y, width: W - lw, height: rh, fill: 'transparent'});
+      hit.addEventListener('mousemove', ev => showTip(`<b>${VLAB[v]}</b>: ${lab}<br>AUC <b>${fmt(a)}</b> <span class="k">[${fmt(lo)}, ${fmt(hi)}]</span><br><span class="k">within-post ${fmt(r[k + '_within'])}</span>`, ev));
+      hit.addEventListener('mouseleave', hideTip); svg.append(hit);
+      y += rh; });
+    y += gap; });
+  document.getElementById('split-chart').append(svg);
+})();
+const exPCs = new Set(X.pc_examples.map(p => p.pc));
+(function drawPC() {
+  const pcs = D.pcs.filter(r => r.variant === 'within_resid');
+  const W = 560, H = 360, m = {l: 70, r: 20, t: 14, b: 40}, w = W - m.l - m.r, h = H - m.t - m.b;
+  const xmax = Math.ceil(Math.max(...pcs.map(p => p.r2_from_features)) * 10) / 10;
+  const dev = Math.max(...pcs.map(p => Math.abs(p.delta_auc - 0.5))) * 1.15;
+  const xs = v => m.l + v / xmax * w, ys = v => m.t + h / 2 - (v - 0.5) / dev * (h / 2);
+  const svg = sv('svg', {width: W, height: H, role: 'img', 'aria-label': 'PCs: explained by features vs delta AUC'});
+  for (let t = 0; t <= xmax + 1e-9; t += 0.1) { svg.append(sv('line', {x1: xs(t), x2: xs(t), y1: m.t, y2: m.t + h, class: 'grid'}));
+    const tx = sv('text', {x: xs(t), y: m.t + h + 16, 'text-anchor': 'middle', class: 'sec'}); tx.textContent = t.toFixed(1); svg.append(tx); }
+  [0.5 - dev * 0.8, 0.5, 0.5 + dev * 0.8].forEach(t => { const tx = sv('text', {x: m.l - 8, y: ys(t) + 4, 'text-anchor': 'end', class: 'sec'}); tx.textContent = t.toFixed(3); svg.append(tx); });
+  svg.append(sv('line', {x1: m.l, x2: m.l + w, y1: ys(0.5), y2: ys(0.5), class: 'axis', 'stroke-dasharray': '4 3'}));
+  const xl = sv('text', {x: m.l + w / 2, y: H - 4, 'text-anchor': 'middle', class: 'sec'}); xl.textContent = 'R² from features'; svg.append(xl);
+  const yl = sv('text', {x: 14, y: m.t + h / 2, 'text-anchor': 'middle', class: 'sec', transform: `rotate(-90 14 ${m.t + h / 2})`}); yl.textContent = 'delta AUC of the PC'; svg.append(yl);
+  const vmax = Math.max(...pcs.map(p => p.var_share));
+  const labeled = pcs.filter(p => exPCs.has(p.pc)).map(p => [p.pc, xs(p.r2_from_features), ys(p.delta_auc)]);
+  const leftOf = pc => { const [, x, y] = labeled.find(l => l[0] === pc);  // put the label left if a labeled dot sits just to the right
+    return labeled.some(([q, x2, y2]) => q !== pc && x2 > x && x2 - x < 60 && Math.abs(y2 - y) < 18); };
+  pcs.slice().sort((a, b) => b.var_share - a.var_share).forEach(p => {
+    const cx = xs(p.r2_from_features), cy = ys(p.delta_auc), r = 4 + 9 * Math.sqrt(p.var_share / vmax);
+    const c = sv('circle', {cx, cy, r, fill: css('--s2'), 'fill-opacity': exPCs.has(p.pc) ? 0.85 : 0.35, stroke: css('--surface-1'), 'stroke-width': 2});
+    c.style.cursor = exPCs.has(p.pc) ? 'pointer' : 'default';
+    c.addEventListener('mousemove', ev => showTip(`<b>PC${p.pc}</b> · ${pctf(p.var_share)} of variance<br>delta AUC <b>${fmt(p.delta_auc)}</b> · R² from features ${fmt(p.r2_from_features)}<br><span class="k">${esc(p.top_features)}</span>${exPCs.has(p.pc) ? '<br><i>click to read its extremes</i>' : ''}`, ev));
+    c.addEventListener('mouseleave', hideTip);
+    if (exPCs.has(p.pc)) c.addEventListener('click', () => { pickEx('pc' + p.pc); document.getElementById('ex-tabs').scrollIntoView({behavior: 'smooth'}); });
+    svg.append(c);
+    if (exPCs.has(p.pc)) { const L = leftOf(p.pc); const t = sv('text', {x: L ? cx - r - 3 : cx + r + 3, y: cy + 4, 'text-anchor': L ? 'end' : 'start'}); t.textContent = 'PC' + p.pc; t.style.pointerEvents = 'none'; svg.append(t); }
+  });
+  document.getElementById('pc-chart').append(svg);
+})();
+
+// ---------- 4. map ----------
+const len = document.getElementById('lenr2');
+len.textContent = fmt(X.length_check.find(r => r.variant === 'within_resid').r2_within_post_length_from_umap);
+const crate = X.clusters.map(c => c.delta_rate);
+const COLORS = [['delta', 'Got a delta'], ['unexplained_pct', 'Unexplained delta score'], ['cluster_rate', "Cluster's delta rate"],
+  ['length_vs_post_pct', 'Length vs. post average'], ['explained_pct', 'Feature-explained delta score'],
+  ...Object.keys(P.features).map(f => ['f:' + f, 'Feature: ' + f])];
+const M = {layout: 'umap_resid', color: 'delta', hover: -1};
+tabs('m-layout', [['umap_resid', 'Controlled'], ['umap_raw', 'Raw']], M.layout, v => { M.layout = v; drawMap(); });
+const sel = document.getElementById('m-color');
+COLORS.forEach(([k, l]) => sel.append(el('option', {value: k, text: l}))); sel.onchange = () => { M.color = sel.value; drawMap(); };
+const cvs = document.getElementById('map'), ctx = cvs.getContext('2d');
+const dpr = window.devicePixelRatio || 1; cvs.width = 900 * dpr; cvs.height = 640 * dpr; ctx.scale(dpr, dpr);
+let proj = null;
+// one fixed shuffled draw order: drawing any class last would make it look more common than it is
+const ORDER = (() => { const o = [...Array(P.delta.length).keys()]; let s = 12345;
+  for (let i = o.length - 1; i > 0; i--) { s = (s * 1103515245 + 12345) % 2147483648; const j = s % (i + 1); [o[i], o[j]] = [o[j], o[i]]; } return o; })();
+function colorOf(i) {
+  const k = M.color;
+  if (k === 'delta') return P.delta[i] ? css('--pos') : css('--null');
+  if (k === 'unexplained_pct' || k === 'explained_pct') return div(P[k][i] / 99);
+  if (k === 'cluster_rate') { const r = crate[P.cluster[i]], b = X.base_rate; return div(0.5 + (r - b) / 0.12); }
+  if (k === 'length_vs_post_pct') return seq(P.length_vs_post_pct[i] / 99);
+  return seq(P.features[k.slice(2)][i] / 99);
+}
+function legendMap() {
+  const k = M.color, L = document.getElementById('m-legend');
+  const ramp = (a, b, mid) => `<span class="ramp" style="background:linear-gradient(90deg, ${a}, ${mid ? mid + ',' : ''} ${b})"></span>`;
+  if (k === 'delta') L.innerHTML = `<span><i class="dot" style="background:var(--pos)"></i>delta</span><span><i class="dot" style="background:var(--null)"></i>no delta</span>`;
+  else if (k === 'cluster_rate') L.innerHTML = `<span>lower</span>${ramp(div(0), div(1), div(0.5))}<span>higher delta rate than overall (${pctf(X.base_rate)})</span>`;
+  else if (k.endsWith('explained_pct')) L.innerHTML = `<span>LLM expects no delta</span>${ramp(div(0), div(1), div(0.5))}<span>expects a delta (percentile)</span>`;
+  else L.innerHTML = `<span>low</span>${ramp(seq(0), seq(1))}<span>high (percentile)</span>`;
+}
+function drawMap() {
+  legendMap();
+  const U = P[M.layout], n = U.length, W = 900, H = 640, pad = 18;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of U) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const s = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0));
+  proj = U.map(([x, y]) => [pad + (x - x0) * s, H - pad - (y - y0) * s]);
+  ctx.fillStyle = css('--surface-1'); ctx.fillRect(0, 0, W, H);
+  // delta last so it sits on top; otherwise draw in index order
+  ctx.globalAlpha = 0.8;
+  for (const i of ORDER) { ctx.fillStyle = colorOf(i); ctx.beginPath(); ctx.arc(proj[i][0], proj[i][1], 2.1, 0, 6.2832); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  // cluster labels at the median position
+  for (let c = 0; c < X.k; c++) {
+    const xs = [], ys = []; for (let i = 0; i < n; i++) if (P.cluster[i] === c) { xs.push(proj[i][0]); ys.push(proj[i][1]); }
+    xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); const mx = xs[xs.length >> 1], my = ys[ys.length >> 1];
+    ctx.font = '600 13px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4; ctx.strokeStyle = css('--surface-1'); ctx.strokeText(String(c), mx, my); ctx.fillStyle = css('--text-primary'); ctx.fillText(String(c), mx, my);
+  }
+  if (M.hover >= 0) { const [hx, hy] = proj[M.hover]; ctx.lineWidth = 2; ctx.strokeStyle = css('--text-primary'); ctx.beginPath(); ctx.arc(hx, hy, 6, 0, 6.2832); ctx.stroke(); }
+}
+// simple grid index for hover
+let grid = null;
+function buildGrid() { grid = new Map(); proj.forEach(([x, y], i) => { const k = (x >> 4) + ',' + (y >> 4); (grid.get(k) || grid.set(k, []).get(k)).push(i); }); }
+cvs.addEventListener('mousemove', ev => {
+  if (!grid || grid._layout !== M.layout) { buildGrid(); grid._layout = M.layout; }
+  const b = cvs.getBoundingClientRect(), x = (ev.clientX - b.left) * 900 / b.width, y = (ev.clientY - b.top) * 640 / b.height;
+  let best = -1, bd = 64;
+  for (let gx = (x >> 4) - 1; gx <= (x >> 4) + 1; gx++) for (let gy = (y >> 4) - 1; gy <= (y >> 4) + 1; gy++)
+    for (const i of grid.get(gx + ',' + gy) || []) { const d = (proj[i][0] - x) ** 2 + (proj[i][1] - y) ** 2; if (d < bd) { bd = d; best = i; } }
+  if (best !== M.hover) { M.hover = best; drawMap(); }
+  if (best < 0) { hideTip(); return; }
+  const k = M.color, extra = k.startsWith('f:') ? `<br>${esc(k.slice(2))}: percentile ${P.features[k.slice(2)][best]}` : '';
+  showTip(`<span class="badge ${P.delta[best] ? 'd' : ''}">${P.delta[best] ? 'delta' : 'no delta'}</span> · ${P.n_words[best]} words · cluster ${P.cluster[best]}<br>`
+    + `unexplained score: percentile <b>${P.unexplained_pct[best]}</b> · feature-explained: ${P.explained_pct[best]}${extra}<br><span class="k">${esc(P.snippet[best])}…</span>`, ev);
+});
+cvs.addEventListener('mouseleave', () => { M.hover = -1; hideTip(); drawMap(); });
+
+// ---------- 5. clusters ----------
+(function drawClusters() {
+  const box = document.getElementById('clusters');
+  const x0 = Math.min(...X.clusters.map(c => c.delta_lo)) - 0.02, x1 = Math.max(...X.clusters.map(c => c.delta_hi)) + 0.02;
+  const W = 220, xs = v => 8 + (v - x0) / (x1 - x0) * (W - 16);
+  const t = el('table');
+  t.append(el('tr', {}, ['Cluster', 'Comments', 'Delta rate [95% CI]', '', 'Above average', 'Below average', ''].map(s => el('th', {text: s}))));
+  X.clusters.slice().sort((a, b) => b.delta_rate - a.delta_rate).forEach(c => {
+    const svg = sv('svg', {width: W, height: 18});
+    svg.append(sv('line', {x1: xs(X.base_rate), x2: xs(X.base_rate), y1: 0, y2: 18, class: 'axis', 'stroke-dasharray': '3 2'}));
+    const col = div(0.5 + (c.delta_rate - X.base_rate) / 0.12);
+    svg.append(sv('line', {x1: xs(c.delta_lo), x2: xs(c.delta_hi), y1: 9, y2: 9, stroke: col, 'stroke-width': 2}));
+    svg.append(sv('circle', {cx: xs(c.delta_rate), cy: 9, r: 5, fill: col, stroke: css('--text-secondary'), 'stroke-width': 1}));
+    const chips = arr => arr.map(([f, z]) => `<span class="chip" title="${esc(D.feature_desc[f] || '')}">${esc(f)} ${z > 0 ? '+' : ''}${z.toFixed(2)}</span>`).join('');
+    const btn = el('button', {class: 'tab', text: 'Read 3'});
+    const tr = el('tr', {}, [el('td', {text: c.cluster}), el('td', {text: c.n.toLocaleString()}),
+      el('td', {class: 'nw', text: `${pctf(c.delta_rate)} [${pctf(c.delta_lo)}, ${pctf(c.delta_hi)}]`}), el('td', {}, svg),
+      el('td', {html: chips(c.high)}), el('td', {html: chips(c.low)}), el('td', {}, btn)]);
+    const ex = el('tr', {style: 'display:none'}, el('td', {colspan: 7}, el('div', {class: 'cards'}, c.examples.map(e => card(e)))));
+    btn.onclick = () => { const open = ex.style.display === 'none'; ex.style.display = open ? '' : 'none'; btn.textContent = open ? 'Hide' : 'Read 3'; };
+    t.append(tr, ex);
+  });
+  box.append(t);
+})();
+
+// ---------- 6. examples ----------
+function card(e, scoreLabel) {
+  return el('div', {class: 'card'}, [
+    el('div', {class: 'meta', html: `<span class="badge ${e.delta ? 'd' : ''}">${e.delta ? 'got a delta' : 'no delta'}</span> · ${e.n_words} words · cluster ${e.cluster}`
+      + ` · unexplained score pct <b>${e.unexplained_pct}</b> · feature-explained pct ${e.explained_pct}${e.score != null ? ` · ${scoreLabel || 'score'} <b>${e.score}</b>` : ''}`}),
+    el('div', {class: 'txt', text: e.text})]);
+}
+const EX = [
+  ['u_delta', 'LLM expects a delta, features don\'t', () => [['Got a delta', X.unexplained_examples.high_delta], ['No delta', X.unexplained_examples.high_nodelta]],
+   'Top 3% of the unexplained score: the embedding sees something delta-like that the 57 features do not capture.'],
+  ['u_low', 'LLM expects no delta, features don\'t', () => [['Got a delta', X.unexplained_examples.low_delta], ['No delta', X.unexplained_examples.low_nodelta]],
+   'Bottom 3% of the unexplained score.'],
+  ...X.pc_examples.map(p => ['pc' + p.pc, `PC${p.pc}`, () => [[`High end (${p.delta_auc > 0.5 ? 'more' : 'fewer'} deltas)`, p.high], [`Low end (${p.delta_auc > 0.5 ? 'fewer' : 'more'} deltas)`, p.low]],
+    `PC${p.pc}: ${pctf(p.var_share)} of variance, delta AUC ${fmt(p.delta_auc)}, R² from features ${fmt(p.r2_from_features)}. Most correlated features: ${p.top_features}. Comments from the top / bottom 2%.`])];
+let exBtns = [];
+function pickEx(key) {
+  const item = EX.find(e => e[0] === key); exBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === key)));
+  document.getElementById('ex-note').textContent = item[3];
+  document.getElementById('ex-cards').replaceChildren(...item[2]().map(([title, arr]) =>
+    el('div', {}, [el('h3', {text: title}), el('div', {class: 'cards', style: 'grid-template-columns:1fr'}, arr.map(e => card(e, key.startsWith('pc') ? key.toUpperCase() : null)))])));
+}
+const exBox = document.getElementById('ex-tabs');
+EX.forEach(([k, lab]) => { const b = el('button', {class: 'tab', 'aria-pressed': 'false', text: lab}); b.dataset.k = k; b.onclick = () => pickEx(k); exBox.append(b); exBtns.push(b); });
+
+function drawAll() { drawC(); drawH(); drawMap(); }
+drawAll(); pickEx('u_delta');
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
+</script>
+</body>
+</html>
