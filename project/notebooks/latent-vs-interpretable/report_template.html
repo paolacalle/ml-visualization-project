@@ -147,6 +147,31 @@
   <div id="ex-note" class="note"></div>
   <div class="colhead" id="ex-cards"></div>
 
+  <h2>7. Does fine-tuning change what the LLM sees? (step 5, fold 0)</h2>
+  <p class="note">LoRA fine-tune of Qwen2.5-1.5B (rank 16, all attention and MLP projections, 18.5M trainable parameters) with a linear delta head on the
+  mean-pooled last layer, one epoch on the other four folds' 12,630 comments (2.2 h on an M4). All numbers here are on fold 0's held-out comments,
+  which the fine-tuned model never saw. <b>Fine-tuning barely changes the picture</b>: with full controls the fine-tuned model's own output
+  (<b>0.567</b>) matches a probe on the frozen layer 20 (<b>0.564</b>), and probes on the fine-tuned layers gain at most +0.007 (CIs include 0).
+  The changes are concentrated in the last layers, where the adapter and head act; without controls the gain at layer 28 (+0.026) is mostly
+  catching up with the middle layers. Fine-tuning makes structure features (paragraphs, lists, quote blocks, numbers, hedges) somewhat easier
+  to read out of the late layers and sentiment fractions harder. Single fold: the other four folds would tighten the CIs.
+  (The stacked "features + LLM" model of section 1 is not shown: on 3,340 comments its second stage has too little signal to fit.)</p>
+  <div class="tiles" id="ft-tiles"></div>
+  <h3>Delta AUC by layer: frozen vs. fine-tuned, same <span id="ft-n"></span> held-out comments</h3>
+  <p class="note">Same probe procedure for both models (inner 5-fold CV by post on the fold's held-out comments). The dashed line is the fine-tuned
+  model's own output (its classifier head; under within / controlled the output itself is centered / residualized). Hover a layer for the paired
+  fine-tuned − frozen difference with its 95% CI.</p>
+  <div class="tabs" id="f-variant"><span class="lbl">Control</span></div>
+  <div class="legend" id="f-legend"></div>
+  <div id="f-chart"></div>
+  <details><summary>Table view</summary><div id="f-table"></div></details>
+  <h3>Which features became more or less readable after fine-tuning</h3>
+  <p class="note">Change in probe R² (fine-tuned − frozen) for each feature and layer. Blue = easier to read out of the fine-tuned model, red = harder.
+  Sorted by the average change across layers.</p>
+  <div class="tabs" id="g-variant"><span class="lbl">Control</span></div>
+  <div class="legend"><span id="g-lo"></span><span class="ramp" id="g-ramp"></span><span id="g-hi"></span><span style="margin-left:14px">R² change</span></div>
+  <div id="g-chart" style="overflow-x:auto"></div>
+
   <div id="tip"></div>
 </div>
 <script id="data" type="application/json">__DATA__</script>
@@ -463,7 +488,95 @@ function pickEx(key) {
 const exBox = document.getElementById('ex-tabs');
 EX.forEach(([k, lab]) => { const b = el('button', {class: 'tab', 'aria-pressed': 'false', text: lab}); b.dataset.k = k; b.onclick = () => pickEx(k); exBox.append(b); exBtns.push(b); });
 
-function drawAll() { drawC(); drawH(); drawMap(); }
+// ---------- 7. fine-tuned vs frozen ----------
+const FT = D.ft;
+const FSER = [['features', 'Features', '--s1'], ['frozen', 'Frozen LLM', '--s2'], ['ft', 'Fine-tuned LLM', '--s3']];
+let FV = 'within_resid', GV = 'within_resid';
+document.getElementById('ft-n').textContent = FT.n.toLocaleString();
+document.getElementById('f-legend').append(...FSER.map(([, lab, c]) => el('span', {html: `<i style="background:var(${c})"></i>${lab}`})),
+  el('span', {html: `<i style="background:var(--text-secondary);height:0;border-top:2px dashed var(--text-secondary)"></i>Fine-tuned model's own output`}));
+tabs('f-variant', VAR.map(v => [v, VLAB[v]]), FV, v => { FV = v; drawF(); });
+tabs('g-variant', VAR.map(v => [v, VLAB[v]]), GV, v => { GV = v; drawG(); });
+const ftd = (v, L, m) => FT.delta.find(r => r.variant === v && r.layer === L && r.model === m);
+const ftl = FT.delta.find(r => r.variant === 'within_resid' && r.model === 'ft_logit');
+const ftc = (L, rep) => FT.coverage.find(r => r.variant === 'within_resid' && r.layer === L && r.rep === rep);
+[[fmt(ftl.auc), `fine-tuned model's own output, controlled AUC [${fmt(ftl.auc_lo)}, ${fmt(ftl.auc_hi)}]`],
+ [fmt(ftd('within_resid', D.layer, 'frozen').auc), `frozen layer ${D.layer} probe, controlled, same comments`],
+ [(ftd('within_resid', D.layer, 'ft').diff_vs_frozen >= 0 ? '+' : '') + fmt(ftd('within_resid', D.layer, 'ft').diff_vs_frozen),
+  `fine-tuned − frozen, layer ${D.layer} [${fmt(ftd('within_resid', D.layer, 'ft').diff_lo)}, ${fmt(ftd('within_resid', D.layer, 'ft').diff_hi)}]`],
+ [pctf(ftc(D.layer, 'frozen').mean_r2_dims) + ' → ' + pctf(ftc(D.layer, 'ft').mean_r2_dims), `of layer ${D.layer} explained by features, frozen → fine-tuned`]]
+  .forEach(([b, s]) => document.getElementById('ft-tiles').append(el('div', {class: 'tile'}, [el('b', {text: b}), el('span', {text: s})])));
+function drawF() {
+  const rows = FT.delta.filter(r => r.variant === FV && r.layer != null);
+  const logit = FT.delta.find(r => r.variant === FV && r.model === 'ft_logit');
+  const layers = [...new Set(rows.map(r => r.layer))].sort((a, b) => a - b);
+  const W = 760, H = 320, m = {l: 52, r: 150, t: 14, b: 40}, w = W - m.l - m.r, h = H - m.t - m.b;
+  const used = rows.filter(r => FSER.some(s => s[0] === r.model));
+  const lo = Math.min(...used.map(r => r.auc_lo), logit.auc), hi = Math.max(...used.map(r => r.auc_hi), logit.auc);
+  const y0 = Math.floor((lo - 0.01) * 50) / 50, y1 = Math.ceil((hi + 0.01) * 50) / 50;
+  const xs = i => m.l + i * w / (layers.length - 1), ys = v => m.t + h - (v - y0) / (y1 - y0) * h;
+  const svg = sv('svg', {width: W, height: H, role: 'img', 'aria-label': 'Delta AUC by layer, frozen vs fine-tuned'});
+  for (let t = y0; t <= y1 + 1e-9; t += 0.02) {
+    svg.append(sv('line', {x1: m.l, x2: m.l + w, y1: ys(t), y2: ys(t), class: 'grid'}));
+    const tx = sv('text', {x: m.l - 8, y: ys(t) + 4, 'text-anchor': 'end', class: 'sec'}); tx.textContent = t.toFixed(2); svg.append(tx); }
+  layers.forEach((L, i) => { const tx = sv('text', {x: xs(i), y: H - 18, 'text-anchor': 'middle', class: 'sec'}); tx.textContent = L; svg.append(tx); });
+  const xl = sv('text', {x: m.l + w / 2, y: H - 2, 'text-anchor': 'middle', class: 'sec'}); xl.textContent = 'Qwen layer'; svg.append(xl);
+  svg.append(sv('line', {x1: m.l, x2: m.l + w, y1: ys(logit.auc), y2: ys(logit.auc), stroke: css('--text-secondary'), 'stroke-width': 1.5, 'stroke-dasharray': '5 4'}));
+  const labels = [[ys(logit.auc), `own output ${fmt(logit.auc)}`]];
+  for (const [key, lab, c] of FSER) {
+    const pts = layers.map(L => rows.find(r => r.layer === L && r.model === key));
+    const band = pts.map((p, i) => `${xs(i)},${ys(p.auc_hi)}`).concat(pts.map((p, i) => `${xs(i)},${ys(p.auc_lo)}`).reverse());
+    svg.append(sv('polygon', {points: band.join(' '), fill: css(c), opacity: 0.13}));
+    svg.append(sv('polyline', {points: pts.map((p, i) => `${xs(i)},${ys(p.auc)}`).join(' '), fill: 'none', stroke: css(c), 'stroke-width': 2}));
+    pts.forEach((p, i) => svg.append(sv('circle', {cx: xs(i), cy: ys(p.auc), r: 3.5, fill: css(c), stroke: css('--surface-1'), 'stroke-width': 2})));
+    labels.push([ys(pts[pts.length - 1].auc), lab]);
+  }
+  labels.sort((a, b) => a[0] - b[0]); for (let i = 1; i < labels.length; i++) labels[i][0] = Math.max(labels[i][0], labels[i - 1][0] + 15);
+  labels.forEach(([y, lab]) => { const tx = sv('text', {x: m.l + w + 10, y: y + 4}); tx.textContent = lab; svg.append(tx); });
+  const cross = sv('line', {y1: m.t, y2: m.t + h, class: 'axis', visibility: 'hidden'}); svg.append(cross);
+  const hit = sv('rect', {x: m.l - 20, y: m.t, width: w + 40, height: h, fill: 'transparent'}); svg.append(hit);
+  const r = (L, k) => rows.find(x => x.layer === L && x.model === k);
+  const d = q => `${q.diff_vs_frozen >= 0 ? '+' : ''}${fmt(q.diff_vs_frozen)} [${fmt(q.diff_lo)}, ${fmt(q.diff_hi)}]`;
+  hit.addEventListener('mousemove', ev => {
+    const bx = svg.getBoundingClientRect(); const i = Math.max(0, Math.min(layers.length - 1, Math.round((ev.clientX - bx.left - m.l) / (w / (layers.length - 1)))));
+    cross.setAttribute('x1', xs(i)); cross.setAttribute('x2', xs(i)); cross.setAttribute('visibility', 'visible');
+    const L = layers[i];
+    showTip(`<b>Layer ${L}</b> · ${VLAB[FV]}<br>` + FSER.map(([k, lab]) => `${lab}: <b>${fmt(r(L, k).auc)}</b> <span class="k">[${fmt(r(L, k).auc_lo)}, ${fmt(r(L, k).auc_hi)}]</span>`).join('<br>')
+      + `<br>fine-tuned − frozen: <b>${d(r(L, 'ft'))}</b>`
+      + `<br><span class="k">own output: ${fmt(logit.auc)} [${fmt(logit.auc_lo)}, ${fmt(logit.auc_hi)}]</span>`, ev); });
+  hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+  document.getElementById('f-chart').replaceChildren(svg);
+  const t = el('table'); t.append(el('tr', {}, ['Layer', 'Features', 'Frozen', 'Fine-tuned', 'Fine-tuned − frozen [95% CI]'].map(s => el('th', {text: s}))));
+  layers.forEach(L => t.append(el('tr', {}, [L, fmt(r(L, 'features').auc), fmt(r(L, 'frozen').auc), fmt(r(L, 'ft').auc), d(r(L, 'ft'))].map(s => el('td', {class: 'nw', text: s})))));
+  t.append(el('tr', {}, ["Model's own output", '', '', fmt(logit.auc), `[${fmt(logit.auc_lo)}, ${fmt(logit.auc_hi)}]`].map(s => el('td', {class: 'nw', text: s}))));
+  document.getElementById('f-table').replaceChildren(t);
+}
+function drawG() {
+  const rows = FT.probes.filter(r => r.variant === GV);
+  const layers = [...new Set(rows.map(r => r.layer))].sort((a, b) => a - b);
+  const byF = {}; rows.forEach(r => (byF[r.feature] ??= {}).v ??= {}); rows.forEach(r => byF[r.feature].v[r.layer] = r);
+  const mean = f => layers.reduce((a, L) => a + byF[f].v[L].r2_change, 0) / layers.length;
+  const feats = Object.keys(byF).sort((a, b) => mean(b) - mean(a));
+  const M = Math.max(0.05, Math.ceil(Math.max(...rows.map(r => Math.abs(r.r2_change))) * 20) / 20);
+  document.getElementById('g-ramp').style.background = `linear-gradient(90deg, ${div(0)}, ${div(0.5)}, ${div(1)})`;
+  document.getElementById('g-lo').textContent = '−' + M.toFixed(2); document.getElementById('g-hi').textContent = '+' + M.toFixed(2);
+  const cw = 54, ch = 15, lw = 250, top = 24;
+  const svg = sv('svg', {width: lw + cw * layers.length + 70, height: top + ch * feats.length + 10, role: 'img', 'aria-label': 'Probe R² change heatmap'});
+  layers.forEach((L, j) => { const t = sv('text', {x: lw + j * cw + cw / 2, y: 14, 'text-anchor': 'middle', class: 'sec'}); t.textContent = 'L' + L; svg.append(t); });
+  const mt = sv('text', {x: lw + layers.length * cw + 8, y: 14, class: 'sec'}); mt.textContent = 'mean'; svg.append(mt);
+  feats.forEach((f, i) => {
+    const y = top + i * ch;
+    const ft = sv('text', {x: lw - 6, y: y + 11, 'text-anchor': 'end'}); ft.textContent = f; svg.append(ft);
+    layers.forEach((L, j) => { const q = byF[f].v[L];
+      const rc = sv('rect', {x: lw + j * cw + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 2, fill: div(0.5 + q.r2_change / (2 * M))});
+      rc.addEventListener('mousemove', ev => showTip(`<b>${esc(f)}</b><br>${esc(D.feature_desc[f] || '')}<br>layer ${L}, ${VLAB[GV]}: R² frozen ${fmt(q.r2_frozen)} → fine-tuned ${fmt(q.r2_ft)}<br>change <b>${q.r2_change >= 0 ? '+' : ''}${fmt(q.r2_change)}</b>`, ev));
+      rc.addEventListener('mouseleave', hideTip); svg.append(rc); });
+    const vt = sv('text', {x: lw + layers.length * cw + 8, y: y + 11, class: 'sec'}); const mv = mean(f); vt.textContent = (mv >= 0 ? '+' : '') + fmt(mv, 3); svg.append(vt);
+  });
+  document.getElementById('g-chart').replaceChildren(svg);
+}
+
+function drawAll() { drawC(); drawH(); drawMap(); drawF(); drawG(); }
 drawAll(); pickEx('u_delta');
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
 </script>

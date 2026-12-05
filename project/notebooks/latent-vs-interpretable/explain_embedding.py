@@ -48,7 +48,7 @@ def oof_multi(F, Y, cv) -> np.ndarray:
     for tr, te in cv:
         sf = StandardScaler().fit(F[tr])
         m = RidgeCV(alphas=ALPHAS, alpha_per_target=True).fit(sf.transform(F[tr]), Y[tr])
-        pred[te] = m.predict(sf.transform(F[te]))
+        pred[te] = m.predict(sf.transform(F[te])).reshape(len(te), -1)
     return pred
 
 

@@ -142,6 +142,41 @@ example comments. The 2-D position does not predict within-post length (R^2 0.00
 (`results/cluster_table_L20.csv`). The small separate island is 148 comments opening with a numbered list ("1) ...")
 and has an average delta rate.
 
+## Step 5: LoRA fine-tune (fold 0 so far)
+
+```bash
+caffeinate -i .venv/bin/python project/notebooks/latent-vs-interpretable/finetune.py --folds 0          # ~2.4 h on an M4
+caffeinate -i .venv/bin/python project/notebooks/latent-vs-interpretable/compare_finetuned.py --fold 0  # ~20 min
+```
+
+`finetune.py`: LoRA (r = 16, alpha = 32, all attention and MLP projections, 18.5M trainable parameters) on Qwen2.5-1.5B with
+a linear delta head on the mean-pooled last layer (position 0 excluded, as in step 2); BCE with class weighting, AdamW
+(1e-4, head 1e-3), one epoch, 512 tokens, trained on the other four outer folds (5% of their posts held out for
+validation). The fold's model then embeds only that fold's held-out comments, at the step-2 layers
+(`project/data/processed/cmv-embeddings/qwen2.5-1.5b-ft/fold<k>/`; adapter in `project/data/models/latent-ft/`).
+
+`compare_finetuned.py`: on those held-out comments (3,340 in 799 posts for fold 0), an inner 5-fold CV by post runs
+steps 4a-4c for the frozen and the fine-tuned layers side by side, with paired bootstrap differences.
+
+| fold 0, controlled | AUC [95% CI] |
+|---|---|
+| features (library) | 0.523 |
+| frozen layer 20 probe | 0.564 |
+| fine-tuned layer 20 probe | 0.568, +0.004 [-0.004, +0.011] vs. frozen |
+| fine-tuned model's own output | 0.567 [0.544, 0.591] |
+
+- Fine-tuning barely changes delta prediction once the confounds are controlled: every layer is within +0.007 of the
+  frozen model, and all CIs include 0. Without controls the gain grows with depth (+0.026 at layer 28), mostly because
+  the frozen last layer is the weakest (0.639) and fine-tuning brings it up to the middle layers.
+- Raw test AUC of the fine-tuned model, 0.663, is in the range of frozen-embedding probes on the same comments (0.639-0.668).
+- Probe R^2 (`results/ft_fold0_probes.csv`): in the late layers, structure features (list items, quote blocks, words per
+  paragraph, paragraphs, hedges, numbers) become easier to read out (up to +0.14 R^2), and the VADER positive / negative
+  fractions harder. The features explain slightly more of the fine-tuned layers (layer 20, controlled: 6.9% -> 7.6%).
+- The stacked "features + LLM" model is not usable on a sample this size: under full controls its second stage is
+  trained on inner out-of-fold scores with almost no signal (pooled AUC 0.50-0.53), and it falls below chance at
+  several layers. Those rows in `results/ft_fold0_delta.csv` (`*+features`) should be ignored.
+- One fold only; running folds 1-4 (`--folds 1 2 3 4`, ~10 h) would allow pooling all 16,696 comments.
+
 ## Report
 
 ```bash
@@ -151,4 +186,5 @@ and has an average delta rate.
 Self-contained HTML (template: `report_template.html`): AUC-by-layer chart with control and feature-set toggles,
 feature x layer probe heatmap, coverage and delta-split charts, PC scatter, interactive UMAP (color by delta,
 unexplained score, cluster rate, length, 13 features; hover preview), cluster table with example comments, and
-comment cards for the unexplained-score extremes and the top delta PCs.
+comment cards for the unexplained-score extremes and the top delta PCs; step 5 section (frozen vs. fine-tuned AUC by
+layer, probe-R^2 change heatmap).

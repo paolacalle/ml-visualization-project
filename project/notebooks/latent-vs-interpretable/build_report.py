@@ -1,6 +1,6 @@
-"""Build figures/latent_report.html: step 4 (frozen Qwen2.5-1.5B vs. interpretable features), self-contained.
+"""Build figures/latent_report.html: steps 4-5 (Qwen2.5-1.5B, frozen and fine-tuned, vs. interpretable features), self-contained.
 
-Reads results/*.csv (4a-4c), results/pc_table_L20.csv, and the 4d JSON
+Reads results/*.csv (4a-4c, step 5 fold 0), results/pc_table_L20.csv, and the 4d JSON
 (project/data/processed/cmv-embeddings/<tag>/analysis/explore_L20.json). No external dependencies; open in a browser.
 
 Usage (repo root):
@@ -21,7 +21,7 @@ from build_features import OUT_DIR  # noqa: E402
 from extract_embeddings import EMB_ROOT  # noqa: E402
 
 RESULTS, FIGS = HERE / "results", HERE / "figures"
-TAG, LAYER = "qwen2.5-1.5b", 20
+TAG, LAYER, FT_FOLD = "qwen2.5-1.5b", 20, 0
 
 
 def records(path: Path) -> list[dict]:
@@ -38,6 +38,8 @@ def main() -> None:
         "split": records(RESULTS / "delta_split.csv"),
         "pcs": records(RESULTS / f"pc_table_L{LAYER}.csv"),
         "feature_desc": reg["description"].to_dict(),
+        "ft": {"n": int(pd.read_parquet(EMB_ROOT / f"{TAG}-ft" / f"fold{FT_FOLD}" / "index.parquet").shape[0]),
+               **{k: records(RESULTS / f"ft_fold{FT_FOLD}_{k}.csv") for k in ("delta", "probes", "coverage")}},
         "explore": json.loads((EMB_ROOT / TAG / "analysis" / f"explore_L{LAYER}.json").read_text()),
     }
     html = (HERE / "report_template.html").read_text(encoding="utf-8")
