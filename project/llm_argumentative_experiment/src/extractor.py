@@ -6,6 +6,15 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
+import time
+import random
+
+from openai import (
+    APIConnectionError,
+    APITimeoutError,
+    APIStatusError,
+)
+
 
 # internal pkg imports
 from client import ExtractionClient
@@ -19,6 +28,62 @@ from feature_builder import (
 )
 
 from config_loader import config_hash
+
+def is_retryable_api_error(error: Exception) -> bool:
+
+    if isinstance(
+        error,
+        (
+            APIConnectionError,
+            APITimeoutError,
+            ConnectionError,
+            TimeoutError,
+        ),
+    ):
+
+        return True
+
+    if isinstance(error, APIStatusError):
+
+        status_code = error.status_code
+
+        return (
+            status_code in {408, 429}
+            or 500 <= status_code <= 599
+        )
+
+    return False
+
+def compute_retry_delay(
+    retry_number: int,
+    base_delay: float = 2.0,
+    max_delay: float = 60.0,
+    jitter: bool = True,
+) -> float:
+
+    if retry_number < 1:
+        raise ValueError(
+            "retry_number must be positive."
+        )
+
+    if base_delay < 0 or max_delay < 0:
+        raise ValueError(
+            "Delay values must be nonnegative."
+        )
+
+    delay = min(
+        base_delay * (2 ** (retry_number - 1)),
+        max_delay,
+    )
+
+    # jitter allows 
+    if jitter:
+        delay = min(
+            delay * random.uniform(0.8, 1.2),
+            max_delay,
+        )
+
+    return delay
 
 class ExtractionStatus(str, Enum):
 
@@ -60,7 +125,61 @@ class ExtractionInput:
                 raise ValueError(
                     f"{name} must be a non-empty string."
                 )
-                
+
+@dataclass
+class ExtractionAttempt:
+
+    attempt_number: int
+
+    status: ExtractionStatus
+
+    timestamp: str = field(
+        default_factory=lambda: datetime.now(
+            timezone.utc
+        ).isoformat()
+    )
+
+    response: dict[str, Any] | None = None
+
+    validation_report: dict[str, Any] | None = None
+
+    error: dict[str, Any] | None = None
+
+    retryable: bool = False
+
+    elapsed_seconds: float | None = None
+
+    retry_delay_seconds: float | None = None
+
+    @property
+    def cost(self) -> float | None:
+
+        if self.response is None:
+            return None
+
+        usage = self.response.get("usage") or {}
+
+        return usage.get("cost")
+
+    @property
+    def latency_seconds(self) -> float | None:
+
+        if self.response is None:
+            return None
+
+        return self.response.get(
+            "latency_seconds"
+        )
+
+    def to_dict(self) -> dict:
+
+        result = asdict(self)
+
+        result["status"] = self.status.value
+
+        return result
+
+            
 @dataclass
 class ExtractionResult:
 
@@ -81,6 +200,11 @@ class ExtractionResult:
 
     # Execution
     status: ExtractionStatus
+    
+    # extraction attempts
+    attempts: list[ExtractionAttempt] = field(
+        default_factory=list
+    )
 
     timestamp: str = field(
         default_factory=lambda: datetime.now(
@@ -132,15 +256,86 @@ class ExtractionResult:
         return self.response.get(
             "latency_seconds"
         )
+        
+    @property
+    def total_cost(self) -> float | None:
+
+        costs = [
+            attempt.cost
+            for attempt in self.attempts
+            if attempt.cost is not None
+        ]
+
+        if not costs:
+            return None
+
+        return sum(costs)
     
+    @property
+    def unknown_cost_attempt_count(self) -> int:
+
+        return sum(
+            attempt.cost is None
+            for attempt in self.attempts
+        )
+        
+    @property
+    def total_api_latency_seconds(self) -> float | None:
+
+        latencies = [
+            attempt.latency_seconds
+            for attempt in self.attempts
+            if attempt.latency_seconds is not None
+        ]
+
+        if not latencies:
+            return None
+
+        return sum(latencies)
+    
+    @property
+    def total_attempt_elapsed_seconds(self) -> float | None:
+
+        durations = [
+            attempt.elapsed_seconds
+            for attempt in self.attempts
+            if attempt.elapsed_seconds is not None
+        ]
+
+        if not durations:
+            return None
+
+        return sum(durations)
+        
     def to_dict(self) -> dict:
-        """seralization method"""
+
         result = asdict(self)
 
         result["status"] = self.status.value
 
+        result["attempts"] = [
+            attempt.to_dict()
+            for attempt in self.attempts
+        ]
+
+        result["total_cost"] = self.total_cost
+
+        result["unknown_cost_attempt_count"] = (
+            self.unknown_cost_attempt_count
+        )
+
+        result["total_api_latency_seconds"] = (
+            self.total_api_latency_seconds
+        )
+
+        result["total_attempt_elapsed_seconds"] = (
+            self.total_attempt_elapsed_seconds
+        )
+
         return result
             
+
+
 #### EXTRCATION IDENTITY ####
     
 def hash_payload(payload: dict) -> str:
