@@ -1,6 +1,7 @@
 # Install after the repository requirements.
 jsonschema>=4,<5
 
-# Pilot reliability analysis and notebook plots.
+# Pilot reliability, predictive evaluation, and notebook plots.
 numpy
 matplotlib
+scikit-learn
