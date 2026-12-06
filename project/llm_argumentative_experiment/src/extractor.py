@@ -6,6 +6,20 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
+
+# internal pkg imports
+from client import ExtractionClient
+from validator import ExtractionValidator
+
+from prompt_builder import build_user_prompt
+
+from feature_builder import (
+    build_features,
+    build_feature_vector,
+)
+
+from config_loader import config_hash
+
 class ExtractionStatus(str, Enum):
 
     SUCCESS = "success"
@@ -179,3 +193,212 @@ def build_extraction_id(
         "config_hash": config_hash,
         "prompt_hash": prompt_hash,
     })
+    
+    
+class ArgumentativeExtractor:
+
+    def __init__(
+        self,
+        configs: dict,
+        schema: dict,
+        system_prompt: str,
+        client: ExtractionClient | None = None,
+    ):
+
+        self.configs = configs
+
+        self.system_prompt = system_prompt
+
+        # dependecy injection 
+        self.client = (
+            client
+            if client is not None
+            else ExtractionClient(configs)
+        )
+
+        self.validator = ExtractionValidator(
+            configs=configs,
+            schema=schema,
+        )
+
+        self.config_hash = config_hash(configs)
+
+        self.prompt_hash = hashlib.sha256(
+            system_prompt.encode("utf-8")
+        ).hexdigest()
+        
+    def initialize_result(
+        self,
+        extraction_input: ExtractionInput,
+        model_name: str,
+        phase: str,
+        run_number: int,
+    ) -> ExtractionResult:
+
+        extraction_id = build_extraction_id(
+            extraction_input=extraction_input,
+            phase=phase,
+            model_name=model_name,
+            run_number=run_number,
+            config_hash=self.config_hash,
+            prompt_hash=self.prompt_hash,
+        )
+
+        return ExtractionResult(
+            extraction_id=extraction_id,
+            reply_id=extraction_input.reply_id,
+            discussion_id=extraction_input.discussion_id,
+            phase=phase,
+            model_name=model_name,
+            run_number=run_number,
+            input_hash=compute_input_hash(
+                extraction_input
+            ),
+            config_hash=self.config_hash,
+            prompt_hash=self.prompt_hash,
+            status=ExtractionStatus.PROCESSING_FAILED,
+            attempt_count=0,
+        )
+        
+    def extract(
+    self,
+    extraction_input: ExtractionInput,
+    model_name: str,
+    phase: str,
+    run_number: int,
+    ) -> ExtractionResult:
+
+        result = self.initialize_result(
+            extraction_input=extraction_input,
+            model_name=model_name,
+            phase=phase,
+            run_number=run_number,
+        )
+
+        # Stage 1: Construct prompt
+
+        try:
+
+            user_prompt = build_user_prompt(
+                op_text=extraction_input.op_text,
+                reply_text=extraction_input.reply_text,
+            )
+
+        except Exception as error:
+
+            result.status = (
+                ExtractionStatus.PROCESSING_FAILED
+            )
+
+            result.error = {
+                "stage": "prompt_building",
+                "type": type(error).__name__,
+                "message": str(error),
+            }
+
+            return result
+
+        # Stage 2: Request LLM extraction
+
+        try:
+
+            result.attempt_count += 1
+
+            result.response = self.client.extract(
+                model_name=model_name,
+                system_prompt=self.system_prompt,
+                user_prompt=user_prompt,
+            )
+
+        except Exception as error:
+
+            result.status = ExtractionStatus.API_FAILED
+
+            result.error = {
+                "stage": "api_request",
+                "type": type(error).__name__,
+                "message": str(error),
+            }
+
+            return result
+
+        # Stage 3: Validate extraction
+
+        try:
+
+            extraction, report = self.validator.validate(
+                response=result.response,
+                op_text=extraction_input.op_text,
+                reply_text=extraction_input.reply_text,
+            )
+
+            result.validation_report = report.to_dict()
+
+        except Exception as error:
+
+            result.status = (
+                ExtractionStatus.PROCESSING_FAILED
+            )
+
+            result.error = {
+                "stage": "validation",
+                "type": type(error).__name__,
+                "message": str(error),
+            }
+
+            return result
+
+        if not report.is_valid or extraction is None:
+
+            result.status = (
+                ExtractionStatus.VALIDATION_FAILED
+            )
+
+            result.error = {
+                "stage": "validation",
+                "type": "InvalidExtraction",
+                "message": (
+                    "Extraction failed validation."
+                ),
+            }
+
+            return result
+
+        result.extraction = extraction
+
+        # Stage 4: Build complete feature representation
+
+        try:
+
+            features = build_features(
+                extraction=extraction,
+                configs=self.configs,
+            )
+
+            feature_vector = build_feature_vector(
+                features
+            )
+
+            result.features = features
+
+            result.feature_vector = feature_vector
+
+        except Exception as error:
+
+            result.status = (
+                ExtractionStatus.PROCESSING_FAILED
+            )
+
+            result.error = {
+                "stage": "feature_building",
+                "type": type(error).__name__,
+                "message": str(error),
+            }
+
+            return result
+
+        # Stage 5: Mark successful extraction
+
+        result.status = ExtractionStatus.SUCCESS
+
+        return result
