@@ -15,6 +15,7 @@ from openai import (
     APIStatusError,
 )
 
+from copy import deepcopy
 
 # internal pkg imports
 from client import ExtractionClient
@@ -232,6 +233,10 @@ class ExtractionResult:
     
     retryable: bool = False
     
+    user_prompt_hash: str | None = None
+
+    schema_hash: str | None = None
+    
     @property
     def is_successful(self) -> bool:
 
@@ -370,6 +375,8 @@ def build_extraction_id(
     run_number: int,
     config_hash: str,
     prompt_hash: str,
+    user_prompt_hash: str | None = None,
+    schema_hash: str | None = None,
 ) -> str:
 
     if run_number < 1:
@@ -389,8 +396,9 @@ def build_extraction_id(
         "run_number": run_number,
         "config_hash": config_hash,
         "prompt_hash": prompt_hash,
+        "user_prompt_hash": user_prompt_hash,
+        "schema_hash": schema_hash,
     })
-    
     
 class ArgumentativeExtractor:
 
@@ -403,30 +411,34 @@ class ArgumentativeExtractor:
         sleep_fn=None,
     ):
 
-        self.configs = configs
+        self.configs = deepcopy(configs)
+
+        self.schema = deepcopy(schema)
 
         self.system_prompt = system_prompt
 
-        # dependecy injection 
+        # Dependency injection
         self.client = (
             client
             if client is not None
-            else ExtractionClient(configs)
+            else ExtractionClient(self.configs)
         )
 
         self.validator = ExtractionValidator(
-            configs=configs,
-            schema=schema,
+            configs=self.configs,
+            schema=self.schema,
         )
 
-        self.config_hash = config_hash(configs)
+        self.config_hash = config_hash(
+            self.configs
+        )
 
         self.prompt_hash = hashlib.sha256(
             system_prompt.encode("utf-8")
         ).hexdigest()
-        
+
         execution_config = (
-            configs["experiment"]["execution"]
+            self.configs["experiment"]["execution"]
         )
 
         self.max_retries = execution_config[
@@ -436,20 +448,46 @@ class ArgumentativeExtractor:
         self.retry_delay_seconds = execution_config[
             "retry_delay_seconds"
         ]
-        
+
         self.sleep_fn = (
             sleep_fn
             if sleep_fn is not None
             else time.sleep
         )
+
+        self.schema_hash = hash_payload(
+            self.schema
+        )
+
         
+    def prepare_user_prompt(
+        self,
+        extraction_input: ExtractionInput,
+    ) -> str:
+
+        return build_user_prompt(
+            op_text=extraction_input.op_text,
+            reply_text=extraction_input.reply_text,
+        )
+            
     def initialize_result(
         self,
         extraction_input: ExtractionInput,
         model_name: str,
         phase: str,
         run_number: int,
+        user_prompt: str | None = None,
     ) -> ExtractionResult:
+        
+        if user_prompt is None:
+
+            user_prompt = self.prepare_user_prompt(
+                extraction_input
+            )
+
+        user_prompt_hash = hashlib.sha256(
+            user_prompt.encode("utf-8")
+        ).hexdigest()
 
         extraction_id = build_extraction_id(
             extraction_input=extraction_input,
@@ -458,6 +496,8 @@ class ArgumentativeExtractor:
             run_number=run_number,
             config_hash=self.config_hash,
             prompt_hash=self.prompt_hash,
+            user_prompt_hash=user_prompt_hash,
+            schema_hash=self.schema_hash,
         )
 
         return ExtractionResult(
@@ -474,6 +514,8 @@ class ArgumentativeExtractor:
             prompt_hash=self.prompt_hash,
             status=ExtractionStatus.PROCESSING_FAILED,
             attempt_count=0,
+            user_prompt_hash=user_prompt_hash,
+            schema_hash=self.schema_hash,
         )
         
     def _extract_once(
@@ -482,6 +524,7 @@ class ArgumentativeExtractor:
     model_name: str,
     phase: str,
     run_number: int,
+    user_prompt: str,
     ) -> ExtractionResult:
 
         result = self.initialize_result(
@@ -489,30 +532,8 @@ class ArgumentativeExtractor:
             model_name=model_name,
             phase=phase,
             run_number=run_number,
+            user_prompt=user_prompt,
         )
-
-        # Stage 1: Construct prompt
-
-        try:
-
-            user_prompt = build_user_prompt(
-                op_text=extraction_input.op_text,
-                reply_text=extraction_input.reply_text,
-            )
-
-        except Exception as error:
-
-            result.status = (
-                ExtractionStatus.PROCESSING_FAILED
-            )
-
-            result.error = {
-                "stage": "prompt_building",
-                "type": type(error).__name__,
-                "message": str(error),
-            }
-
-            return result
 
         # Stage 2: Request LLM extraction
 
@@ -643,6 +664,10 @@ class ArgumentativeExtractor:
         started_at = datetime.now(
             timezone.utc
         ).isoformat()
+        
+        user_prompt = self.prepare_user_prompt(
+            extraction_input
+        )
 
         for attempt_number in range(
             1,
@@ -657,6 +682,7 @@ class ArgumentativeExtractor:
                 model_name=model_name,
                 phase=phase,
                 run_number=run_number,
+                user_prompt=user_prompt,
             )
 
             elapsed = time.perf_counter() - start
