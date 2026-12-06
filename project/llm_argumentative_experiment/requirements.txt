@@ -1,2 +1,6 @@
 # Install after the repository requirements.
 jsonschema>=4,<5
+
+# Pilot reliability analysis and notebook plots.
+numpy
+matplotlib

@@ -294,6 +294,7 @@ def prepare_dataset(
     phase: str = "smoke_test",
     seed: int = 42,
     output_dir: str | Path | None = None,
+    excluded_discussions: frozenset[str] = frozenset(),
 ) -> tuple[list[ExtractionInput], pd.DataFrame, dict]:
     """Prepare one phase and optionally save its artifacts. Return inputs, manifest, and metadata."""
     if phase not in PHASE_SIZES:
@@ -302,11 +303,17 @@ def prepare_dataset(
     pairs = standardize_pairs(raw_pairs, text_root=text_root)
     validate_pairs(pairs)
     size = PHASE_SIZES[phase]
-    sampled = sample_pairs(pairs, sample_size=size, seed=seed)
+    eligible = pairs.loc[~pairs["discussion_id"].isin(excluded_discussions)]
+    sampled = sample_pairs(eligible, sample_size=size, seed=seed)
     manifest = build_pair_manifest(sampled)
     replies = deduplicate_replies(build_reply_dataset(sampled))
     inputs = build_extraction_inputs(replies)
     metadata = summarize_dataset(pairs, sampled, replies, phase=phase, seed=int(seed) if size else None)
+
+    if excluded_discussions:
+        metadata["excluded_discussions"] = sorted(excluded_discussions)
+        metadata["excluded_pairs"] = len(pairs) - len(eligible)
+        metadata["eligible_pairs"] = len(eligible)
 
     smoke_size, pilot_size = PHASE_SIZES["smoke_test"], PHASE_SIZES["pilot"]
     if size is not None and len(pairs) >= pilot_size:

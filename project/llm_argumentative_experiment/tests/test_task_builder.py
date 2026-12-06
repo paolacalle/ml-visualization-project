@@ -27,7 +27,7 @@ class TaskBuilderTests(unittest.TestCase):
         ]
 
     def test_builds_all_model_and_run_combinations_for_each_phase(self):
-        for phase, runs in (("smoke_test", 1), ("pilot", 10), ("full", 3)):
+        for phase, runs in (("smoke_test", 1), ("pilot", 7), ("full", 3)):
             with self.subTest(phase=phase):
                 tasks = build_tasks(self.inputs, self.configs, phase)
                 self.assertEqual(len(tasks), len(self.inputs) * 2 * runs)

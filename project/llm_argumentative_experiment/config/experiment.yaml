@@ -30,7 +30,7 @@ phases:
   pilot:
     dataset_split: train
     sample_pairs: 100
-    runs_per_model: 10
+    runs_per_model: 7
 
   # Full Experiment: The main extraction phase, covering the entire dataset with multiple runs for each model.
   full:
