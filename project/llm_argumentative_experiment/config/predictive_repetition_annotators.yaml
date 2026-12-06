@@ -1,0 +1,17 @@
+version: 1
+dataset_split: train
+model_selection_config: predictive_full_gemini.yaml
+baseline: p6
+scheduled_prefixes:
+  gemini_1: [1]
+  gemini_2: [1, 2]
+  gemini_3: [1, 2, 3]
+  gpt_1: [1]
+expected_complete_pairs:
+  gemini_1: 2623
+  gemini_2: 2930
+  gemini_3: 3053
+  gpt_1: 2076
+expected_matched_single_run_pairs: 1584
+repetition_primary_cohort: gemini_1_complete
+fallback_cohort: all_training

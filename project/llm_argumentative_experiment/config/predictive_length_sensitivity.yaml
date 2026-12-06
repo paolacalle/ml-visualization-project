@@ -1,0 +1,14 @@
+version: 1
+dataset_split: train
+model_selection_config: predictive_full_gemini.yaml
+gemini_representation: gemini_3
+focused_features: [evidence_integration, reasoning_development]
+maximum_relative_length_gaps: [0.05, 0.10, 0.20, 0.30]
+minimum_eligible_pairs: 100
+minimum_outer_fold_pairs: 20
+minimum_outer_fold_pairs_per_outcome: 5
+spline_knots: 4
+spline_degree: 3
+residual_ridge_alpha: 1.0
+symmetric_pairs: true
+solver: liblinear

@@ -93,25 +93,31 @@ def verify_original(assignments, archive, designs, exact, pilot):
 
 
 def classifier(config, penalty, c):
+    symmetric = config.get("symmetric_pairs", False)
     return make_pipeline(
-        StandardScaler(),
+        StandardScaler(with_mean=not symmetric),
         LogisticRegression(
-            solver=config["solver"], l1_ratio=float(penalty == "l1"), C=c,
+            solver=config["solver"], l1_ratio=float(penalty == "l1"), C=c, fit_intercept=not symmetric,
             tol=config["tolerance"], max_iter=config["max_iterations"], random_state=config["seed"],
         ),
     )
 
 
-def train_probability(design, train, validation, config, penalty, c):
+def fit_classifier(design, train, config, penalty, c):
     model = classifier(config, penalty, c)
     model.fit(design.loc[train.index], train["a_wins"])
     if (model.named_steps["logisticregression"].n_iter_ >= config["max_iterations"]).any():
         raise RuntimeError(f"The {penalty} regression at C={c:g} did not converge.")
+    return model
+
+
+def train_probability(design, train, validation, config, penalty, c):
+    model = fit_classifier(design, train, config, penalty, c)
     return model.predict_proba(design.loc[validation.index])[:, 1]
 
 
-def nested_oof(assignments, designs, config, cohort):
-    models = [name for name in designs if cohort == "gemini_complete" or name in BASELINES]
+def nested_oof(assignments, designs, config, cohort, *, coefficients=None, partition_designs=None):
+    models = list(designs)
     probabilities = pd.DataFrame(index=assignments.index, columns=models, dtype=float)
     inner_rows, choices, split_rows = [], [], []
     candidates = [(penalty, c) for penalty in config["penalties"] for c in config["c_values"]]
@@ -130,15 +136,23 @@ def nested_oof(assignments, designs, config, cohort):
             split_rows.append(validation[["pair_id", "post_id"]].assign(
                 cohort=cohort, outer_fold=outer, inner_fold=fold,
             ))
+        outer_designs = designs
+        inner_designs = [designs] * len(partitions)
+        if partition_designs is not None:
+            outer_designs = partition_designs(train, test, outer, None)
+            inner_designs = [
+                partition_designs(fit, validation, outer, fold)
+                for fold, (fit, validation) in enumerate(partitions, 1)
+            ]
         for name in models:
-            design = designs[name].loc[assignments.index]
+            design = outer_designs[name].loc[assignments.index]
             if not np.isfinite(design.to_numpy()).all():
                 raise ValueError(f"The {cohort} comparison contains a missing feature for {name}.")
             means = {}
             for penalty, c in candidates:
                 losses = []
                 for fold, (fit, validation) in enumerate(partitions, 1):
-                    p = train_probability(design, fit, validation, config, penalty, c)
+                    p = train_probability(inner_designs[fold - 1][name], fit, validation, config, penalty, c)
                     loss = log_loss(validation["a_wins"], p, labels=[0, 1])
                     losses.append(loss)
                     inner_rows.append({
@@ -148,7 +162,21 @@ def nested_oof(assignments, designs, config, cohort):
                 means[penalty, c] = float(np.mean(losses))
             # Stable grid order breaks exact ties, L2 first and smaller C first.
             penalty, c = min(candidates, key=means.__getitem__)
-            probabilities.loc[test.index, name] = train_probability(design, train, test, config, penalty, c)
+            fitted = fit_classifier(design, train, config, penalty, c)
+            test_design = design.loc[test.index]
+            probabilities.loc[test.index, name] = fitted.predict_proba(test_design)[:, 1]
+            if config.get("symmetric_pairs", False):
+                reversed_predictions = fitted.predict_proba(-test_design)[:, 1]
+                np.testing.assert_allclose(reversed_predictions + probabilities.loc[test.index, name], 1.0,
+                                           atol=1e-12, rtol=0)
+            if coefficients is not None and "argumentative" in design:
+                index = design.columns.get_loc("argumentative")
+                coefficients.append({
+                    "cohort": cohort, "model": name, "outer_fold": outer,
+                    "standardized_coefficient": fitted.named_steps["logisticregression"].coef_[0, index],
+                    "training_feature_sd": fitted.named_steps["standardscaler"].scale_[index],
+                    "training_pairs": len(train),
+                })
             choices.append({
                 "cohort": cohort, "model": name, "outer_fold": outer,
                 "penalty": penalty, "c": c, "mean_inner_validation_log_loss": means[penalty, c],
@@ -246,7 +274,10 @@ def evaluate(run, baseline, pilot, config_path, output):
         original = exact_baselines(assignments, designs)
         verification = verify_original(assignments, archive, designs, original, pilot)
         original_common = exact_baselines(common, designs)
-        full, full_inner, full_choices, full_splits = nested_oof(assignments, designs, config, "all_training")
+        baseline_designs = {name: designs[name] for name in BASELINES}
+        full, full_inner, full_choices, full_splits = nested_oof(
+            assignments, baseline_designs, config, "all_training",
+        )
         matched, matched_inner, matched_choices, matched_splits = nested_oof(common, designs, config, "gemini_complete")
         fallback = full.copy()
         for name in BASELINES:

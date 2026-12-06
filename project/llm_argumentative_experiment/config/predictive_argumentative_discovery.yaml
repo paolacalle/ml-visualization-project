@@ -1,0 +1,7 @@
+version: 1
+dataset_split: train
+model_selection_config: predictive_full_gemini.yaml
+representations: {gemini: gemini_3, gpt: gpt_1}
+baseline_families: [controls, p6]
+primary_incremental_metrics: [roc_auc, log_loss]
+multiplicity: holm
