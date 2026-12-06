@@ -35,7 +35,7 @@ def build_generation_schema(schema: dict) -> dict:
 
 class ExtractionClient:
 
-    def __init__(self, configs: dict):
+    def __init__(self, configs: dict, *, schema: dict | None = None):
 
         load_dotenv()
 
@@ -59,17 +59,12 @@ class ExtractionClient:
         )
         
         
-        # Load the extraction schema from the schemas directory
-        root = Path(__file__).resolve().parent.parent
-
-        schema_path = root / "schemas" / "extraction.json"
-
-        with schema_path.open("r", encoding="utf-8") as f:
-            self.extraction_schema = json.load(f)
-        
-        self.generation_schema = build_generation_schema(
-            self.extraction_schema
-        )
+        if schema is None:
+            schema_path = Path(__file__).resolve().parents[1] / "schemas" / "extraction.json"
+            with schema_path.open(encoding="utf-8") as f:
+                schema = json.load(f)
+        self.extraction_schema = schema
+        self.generation_schema = build_generation_schema(schema)
         
     def build_request(
         self,

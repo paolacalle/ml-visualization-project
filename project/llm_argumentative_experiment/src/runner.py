@@ -59,24 +59,9 @@ class ExperimentRunner:
 
         # Check for a completed extraction.
 
-        existing = self.store.get_result(
-            extraction_id
-        )
-
-        if existing is not None:
-
-            if not self.resume:
-
-                raise FileExistsError(
-                    f"Extraction already exists: "
-                    f"{extraction_id}"
-                )
-
-            return RunOutcome(
-                extraction_id=extraction_id,
-                skipped=True,
-                result=existing,
-            )
+        checkpoint = self._checkpoint(extraction_id)
+        if checkpoint is not None:
+            return checkpoint
 
         # No checkpoint exists. Execute extraction.
 
@@ -104,3 +89,22 @@ class ExperimentRunner:
             skipped=False,
             result=result.to_dict(),
         )
+
+    def find_checkpoint(
+        self,
+        extraction_input: ExtractionInput,
+        model_name: str,
+        phase: str,
+        run_number: int,
+    ) -> RunOutcome | None:
+        """Check for a resumable result without executing the extraction."""
+        initialized = self.extractor.initialize_result(extraction_input, model_name, phase, run_number)
+        return self._checkpoint(initialized.extraction_id)
+
+    def _checkpoint(self, extraction_id: str) -> RunOutcome | None:
+        existing = self.store.get_result(extraction_id)
+        if existing is None:
+            return None
+        if not self.resume:
+            raise FileExistsError(f"Extraction already exists: {extraction_id}")
+        return RunOutcome(extraction_id=extraction_id, skipped=True, result=existing)

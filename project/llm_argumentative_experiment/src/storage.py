@@ -9,23 +9,20 @@ from extractor import ExtractionResult
 
 class ExtractionStore:
 
-    def __init__(self, database_path: Path):
+    def __init__(self, database_path: Path, *, read_only: bool = False):
 
         self.database_path = Path(database_path)
-
-        self.database_path.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-        self.initialize_database()
+        self.read_only = read_only
+        if not read_only:
+            self.database_path.parent.mkdir(parents=True, exist_ok=True)
+            self.initialize_database()
         
     def connect(self) -> sqlite3.Connection:
 
-        connection = sqlite3.connect(
-            self.database_path,
-            timeout=30,
-        )
+        location = self.database_path
+        if self.read_only:
+            location = f"{location.resolve().as_uri()}?mode=ro"
+        connection = sqlite3.connect(location, timeout=30, uri=self.read_only)
 
         connection.row_factory = sqlite3.Row
 
@@ -322,5 +319,3 @@ class ExtractionStore:
                 dict(row)
                 for row in rows
             ]
-            
-    

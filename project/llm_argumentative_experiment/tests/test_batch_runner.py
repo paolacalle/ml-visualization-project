@@ -3,6 +3,7 @@ import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
+from decimal import Decimal
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from batch_runner import run_batch, run_task_manifest
+from budget import BatchBudget
 from client import ExtractionClient
 from config_loader import load_configs
 from extractor import ArgumentativeExtractor, ExtractionInput
@@ -309,6 +311,50 @@ class BatchRunnerTests(unittest.TestCase):
             with self.subTest(workers=workers), self.assertRaisesRegex(ValueError, "positive integer"):
                 run_batch(self.tasks, runner, workers=workers)
         client.extract.assert_not_called()
+
+    def test_attempt_budget_reserves_retries_and_skips_saved_results_on_resume(self):
+        runner, client = self.make_runner()
+        client.extract.side_effect = TimeoutError("Offline timeout")
+        summary = run_task_manifest(self.manifest, runner, workers=3, budget=BatchBudget(max_attempts=4))
+        self.assertEqual(summary.stop_reason, "attempt limit")
+        self.assertEqual(summary.executed_by_status, {"api_failed": 1})
+        self.assertEqual((summary.api_attempts, summary.retries), (4, 3))
+        self.assertEqual(client.extract.call_count, 4)
+
+        restarted, fresh_client = self.make_runner()
+        summary = run_task_manifest(self.manifest, restarted, workers=3, budget=BatchBudget(max_attempts=5))
+        self.assertEqual(summary.skipped_by_status, {"api_failed": 1})
+        self.assertEqual(summary.executed_by_status, {"success": 2})
+        self.assertEqual(fresh_client.extract.call_count, 2)
+        self.assertEqual(summary.stop_reason, "attempt limit")
+
+    def test_cost_budget_keeps_the_reservation_for_missing_cost(self):
+        runner, client = self.make_runner()
+        snapshots = []
+        budget = BatchBudget(max_cost=Decimal("0.50"), reserve_per_attempt=Decimal("0.10"))
+        summary = run_task_manifest(
+            self.manifest, runner, workers=3, on_progress=snapshots.append, budget=budget,
+        )
+        self.assertEqual(summary.stop_reason, "estimated spending limit")
+        self.assertEqual(summary.executed, 2)
+        self.assertEqual(summary.unknown_cost_attempts, 2)
+        self.assertEqual(summary.accounted_cost, Decimal("0.20"))
+        self.assertIsNone(summary.known_cost)
+        self.assertEqual(snapshots[-1], summary)
+        self.assertEqual(client.extract.call_count, 2)
+
+    def test_cost_budget_uses_reported_cost_and_stops_after_an_underestimated_charge(self):
+        runner, client = self.make_runner()
+        client.extract.side_effect = lambda **request: {**self.success(**request), "usage": {"cost": 0.06}}
+        budget = BatchBudget(max_cost=Decimal("0.05"), reserve_per_attempt=Decimal("0.01"))
+        summary = run_task_manifest(self.manifest, runner, workers=3, budget=budget)
+        self.assertEqual(summary.accounted_cost, Decimal("0.06"))
+        self.assertEqual(summary.stop_reason, "estimated spending limit")
+        client.extract.assert_called_once()
+
+    def test_cost_limit_requires_a_reservation(self):
+        with self.assertRaisesRegex(ValueError, "requires a per-attempt cost reservation"):
+            BatchBudget(max_cost=Decimal("1"))
 
 
 if __name__ == "__main__":

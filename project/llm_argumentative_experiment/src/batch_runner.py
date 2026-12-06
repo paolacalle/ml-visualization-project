@@ -5,10 +5,11 @@ from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
-from itertools import islice
+from decimal import Decimal
 from pathlib import Path
 from time import perf_counter
 
+from budget import BatchBudget
 from runner import ExperimentRunner, RunOutcome
 from task_builder import ExtractionTask, validate_tasks
 from task_manifest import load_task_manifest
@@ -28,6 +29,8 @@ class BatchSummary:
     timed_api_attempts: int = 0
     total_api_latency_seconds: float | None = None
     elapsed_seconds: float = 0.0
+    accounted_cost: Decimal | None = None
+    stop_reason: str | None = None
 
     @property
     def executed(self) -> int:
@@ -112,26 +115,49 @@ def _run_task(task: ExtractionTask, runner: ExperimentRunner) -> RunOutcome:
 
 
 def _outcomes(
-    tasks: Iterable[ExtractionTask], runner: ExperimentRunner, workers: int
+    tasks: Iterable[ExtractionTask],
+    runner: ExperimentRunner,
+    workers: int,
+    summary: BatchSummary,
+    budget: BatchBudget | None,
 ) -> Iterator[RunOutcome]:
-    if workers == 1:
-        for task in tasks:
-            yield _run_task(task, runner)
-        return
-
     remaining = iter(tasks)
-    pool = ThreadPoolExecutor(max_workers=workers)
+    task = next(remaining, None)
+    pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
+    pending = set()
+    attempts_per_task = runner.extractor.max_retries + 1
     try:
-        pending = {pool.submit(_run_task, task, runner) for task in islice(remaining, workers)}
-        while pending:
-            completed, pending = wait(pending, return_when=FIRST_COMPLETED)
-            for future in completed:
-                yield future.result()
-            pending.update(
-                pool.submit(_run_task, task, runner) for task in islice(remaining, len(completed))
-            )
+        while task is not None or pending:
+            while task is not None and len(pending) < workers:
+                if budget is not None:
+                    checkpoint = runner.find_checkpoint(**vars(task))
+                    if checkpoint is not None:
+                        yield checkpoint
+                        task = next(remaining, None)
+                        continue
+                    limit = budget.blocking_limit(
+                        attempts=summary.api_attempts,
+                        accounted_cost=summary.accounted_cost or Decimal(0),
+                        reserved_attempts=(len(pending) + 1) * attempts_per_task,
+                    )
+                    if limit:
+                        if pending:
+                            # An in-flight task can return some of its unused allowance.
+                            break
+                        summary.stop_reason = limit
+                        return
+                if pool is None:
+                    yield _run_task(task, runner)
+                else:
+                    pending.add(pool.submit(_run_task, task, runner))
+                task = next(remaining, None)
+            if pending:
+                completed, pending = wait(pending, return_when=FIRST_COMPLETED)
+                for future in completed:
+                    yield future.result()
     finally:
-        pool.shutdown(wait=True, cancel_futures=True)
+        if pool is not None:
+            pool.shutdown(wait=True, cancel_futures=True)
 
 
 def run_batch(
@@ -140,6 +166,7 @@ def run_batch(
     *,
     workers: int = 1,
     on_progress: Callable[[BatchSummary], None] | None = None,
+    budget: BatchBudget | None = None,
 ) -> BatchSummary:
     """Execute the plan and optionally report progress at start and after each outcome.
 
@@ -152,15 +179,23 @@ def run_batch(
     validate_tasks(tasks, runner.extractor.configs)
     workers = min(workers, max(1, len(tasks)))
     summary = BatchSummary({}, {}, planned_tasks=len(tasks))
+    if budget is not None and budget.max_cost is not None:
+        summary.accounted_cost = Decimal(0)
     with (
         _exclusive_batch(runner.store.database_path),
-        closing(_outcomes(tasks, runner, workers)) as outcomes,
+        closing(_outcomes(tasks, runner, workers, summary, budget)) as outcomes,
     ):
         started = perf_counter()
         if on_progress is not None:
             on_progress(summary._snapshot())
         for outcome in outcomes:
             summary._record(outcome)
+            if budget is not None and summary.accounted_cost is not None and not outcome.skipped:
+                summary.accounted_cost += budget.account(outcome.result["attempts"])
+            summary.elapsed_seconds = perf_counter() - started
+            if on_progress is not None:
+                on_progress(summary._snapshot())
+        if summary.stop_reason is not None:
             summary.elapsed_seconds = perf_counter() - started
             if on_progress is not None:
                 on_progress(summary._snapshot())
@@ -174,6 +209,7 @@ def run_task_manifest(
     expected_phase: str | None = None,
     workers: int = 1,
     on_progress: Callable[[BatchSummary], None] | None = None,
+    budget: BatchBudget | None = None,
 ) -> BatchSummary:
     """Verify the saved plan against the active extractor before running any task."""
     extractor = runner.extractor
@@ -184,4 +220,4 @@ def run_task_manifest(
         schema=extractor.schema,
         expected_phase=expected_phase,
     )
-    return run_batch(tasks, runner, workers=workers, on_progress=on_progress)
+    return run_batch(tasks, runner, workers=workers, on_progress=on_progress, budget=budget)
