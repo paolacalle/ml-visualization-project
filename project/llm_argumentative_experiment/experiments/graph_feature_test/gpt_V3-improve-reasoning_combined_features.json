@@ -1,0 +1,310 @@
+{
+  "features": {
+    "claim_count": {
+      "type": "count",
+      "extraction": "graph",
+      "value": 2,
+      "status": "valid",
+      "evidence": {
+        "node_ids": [
+          "R2",
+          "R4"
+        ],
+        "edges": []
+      }
+    },
+    "premise_count": {
+      "type": "count",
+      "extraction": "graph",
+      "value": 1,
+      "status": "valid",
+      "evidence": {
+        "node_ids": [
+          "R1"
+        ],
+        "edges": []
+      }
+    },
+    "multi_step_reasoning": {
+      "type": "binary",
+      "extraction": "graph",
+      "value": 1,
+      "status": "valid",
+      "evidence": {
+        "node_ids": [
+          "R3",
+          "R2",
+          "R4"
+        ],
+        "edges": [
+          {
+            "source": "R3",
+            "target": "R2",
+            "type": "supports",
+            "inferred": true
+          },
+          {
+            "source": "R2",
+            "target": "R4",
+            "type": "supports",
+            "inferred": true
+          }
+        ]
+      }
+    },
+    "direct_rebuttal": {
+      "type": "binary",
+      "extraction": "graph",
+      "value": 0,
+      "status": "valid",
+      "evidence": {
+        "node_ids": [],
+        "edges": []
+      }
+    },
+    "contradiction_identification": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 0,
+      "status": "valid",
+      "evidence": [
+        {
+          "source": "reply",
+          "text": "I understand your concern about the financial\nburden on taxpayers."
+        }
+      ]
+    },
+    "anticipated_objection": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 0,
+      "status": "valid",
+      "evidence": []
+    },
+    "alternative_explanation": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 1,
+      "status": "valid",
+      "evidence": [
+        {
+          "source": "reply",
+          "text": "However, reducing student debt could increase\nconsumer spending and economic growth."
+        }
+      ]
+    },
+    "causal_reasoning": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 1,
+      "status": "valid",
+      "evidence": [
+        {
+          "source": "reply",
+          "text": "However, reducing student debt could increase\nconsumer spending and economic growth."
+        }
+      ]
+    },
+    "counterexample": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 0,
+      "status": "valid",
+      "evidence": []
+    },
+    "assumption_challenge": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 0,
+      "status": "valid",
+      "evidence": []
+    },
+    "reasoning_development": {
+      "type": "ordinal",
+      "extraction": "llm",
+      "value": 1,
+      "status": "valid",
+      "evidence": [
+        {
+          "source": "reply",
+          "text": "However, reducing student debt could increase\nconsumer spending and economic growth."
+        }
+      ]
+    },
+    "empirical_evidence": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 0,
+      "status": "valid",
+      "evidence": []
+    },
+    "statistical_evidence": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 0,
+      "status": "valid",
+      "evidence": []
+    },
+    "personal_anecdote": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 1,
+      "status": "valid",
+      "evidence": [
+        {
+          "source": "reply",
+          "text": "My sister was unable to attend college because she could not afford tuition."
+        }
+      ]
+    },
+    "analogy": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 0,
+      "status": "valid",
+      "evidence": []
+    },
+    "hypothetical_example": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 0,
+      "status": "valid",
+      "evidence": []
+    },
+    "concession": {
+      "type": "binary",
+      "extraction": "graph",
+      "value": 1,
+      "status": "valid",
+      "evidence": {
+        "node_ids": [
+          "R1",
+          "O3"
+        ],
+        "edges": [
+          {
+            "source": "R1",
+            "target": "O3",
+            "type": "concedes",
+            "inferred": true
+          }
+        ]
+      }
+    },
+    "common_ground": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 1,
+      "status": "valid",
+      "evidence": [
+        {
+          "source": "reply",
+          "text": "I understand your concern about the financial\nburden on taxpayers."
+        }
+      ]
+    },
+    "perspective_acknowledgment": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 1,
+      "status": "valid",
+      "evidence": [
+        {
+          "source": "reply",
+          "text": "I understand your concern about the financial\nburden on taxpayers."
+        }
+      ]
+    },
+    "op_claim_reference": {
+      "type": "binary",
+      "extraction": "graph",
+      "value": 0,
+      "status": "valid",
+      "evidence": {
+        "node_ids": [],
+        "edges": []
+      }
+    },
+    "qualified_disagreement": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 0,
+      "status": "valid",
+      "evidence": []
+    },
+    "emotional_appeal": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 0,
+      "status": "valid",
+      "evidence": []
+    },
+    "reframing": {
+      "type": "binary",
+      "extraction": "llm",
+      "value": 1,
+      "status": "valid",
+      "evidence": [
+        {
+          "source": "reply",
+          "text": "Rather than viewing education solely as a government expense, consider it a long-term investment in human capital."
+        }
+      ]
+    },
+    "op_relevance": {
+      "type": "ordinal",
+      "extraction": "llm",
+      "value": 2,
+      "status": "valid",
+      "evidence": [
+        {
+          "source": "reply",
+          "text": "However, reducing student debt could increase consumer spending and economic growth."
+        }
+      ]
+    },
+    "evidence_integration": {
+      "type": "ordinal",
+      "extraction": "llm",
+      "value": 2,
+      "status": "valid",
+      "evidence": [
+        {
+          "source": "reply",
+          "text": "However, reducing student debt could increase consumer spending and economic growth."
+        },
+        {
+          "source": "reply",
+          "text": "My sister was unable to attend college because she could not afford tuition."
+        }
+      ]
+    }
+  },
+  "feature_vector": {
+    "claim_count": 2,
+    "premise_count": 1,
+    "multi_step_reasoning": 1,
+    "direct_rebuttal": 0,
+    "contradiction_identification": 0,
+    "anticipated_objection": 0,
+    "alternative_explanation": 1,
+    "causal_reasoning": 1,
+    "counterexample": 0,
+    "assumption_challenge": 0,
+    "reasoning_development": 1,
+    "empirical_evidence": 0,
+    "statistical_evidence": 0,
+    "personal_anecdote": 1,
+    "analogy": 0,
+    "hypothetical_example": 0,
+    "concession": 1,
+    "common_ground": 1,
+    "perspective_acknowledgment": 1,
+    "op_claim_reference": 0,
+    "qualified_disagreement": 0,
+    "emotional_appeal": 0,
+    "reframing": 1,
+    "op_relevance": 2,
+    "evidence_integration": 2
+  }
+}
