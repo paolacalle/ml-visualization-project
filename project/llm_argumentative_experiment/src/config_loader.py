@@ -1,3 +1,15 @@
+"""Configuration loader for YAML files.
+- loads all required experiment configurations found in the `config` directory
+- ensures that all YAML files are valid and contain no duplicate keys
+- generates a deterministic hash of the loaded configurations for reproducibility
+
+The configuration files are expected to be in the following format:
+1. components.yaml: Defines the components of the argumentative structure.
+2. relationships.yaml: Defines the relationships between components.
+3. features.yaml: Defines the features to be extracted from the argumentative structure.
+4. models.yaml: Defines the models to be used for extraction.
+5. experiment.yaml: Defines the experimental setup, including dataset splits and sampling strategies.
+"""
 import yaml
 from pathlib import Path
 import hashlib
