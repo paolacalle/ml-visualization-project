@@ -135,3 +135,7 @@ rules:
   identify_op_components: true
   identify_reply_components: true
   verify_factual_accuracy: false
+  include_argumentative_questions: true
+  infer_unstated_answers: false
+  require_question_mark: false
+  allow_question_role_overlap: true

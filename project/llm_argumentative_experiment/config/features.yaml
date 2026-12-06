@@ -1,68 +1,1460 @@
-version: "1.0"
+version: "0.1.0"
+
+description: >
+  Argumentative features for predicting delta outcomes
+  in ChangeMyView opening replies.
+
+settings:
+  prediction_unit: reply
+  use_op_context: true
+  use_delta_label: false
+  use_subsequent_comments: false
+  use_competing_reply: false
+  require_evidence: true
+  allow_uncertain: true
+  allow_not_applicable: true
+  missing_value: null
+
+feature_types:
+  binary:
+    allowed_values: [0, 1]
+
+  count:
+    minimum: 0
+
+  ordinal:
+    allowed_values: [0, 1, 2]
+
+extraction_methods:
+  graph:
+    description: >
+      Computed deterministically from validated
+      argumentative components and relationships.
+
+  llm:
+    description: >
+      Extracted through semantic interpretation
+      of the original post and opening reply.
 
 features:
 
+# GRAPH-BASED FEATURES
+
   claim_count:
+    category: argument_construction
     type: count
     extraction: graph
-    category: argument_construction
+    requires_op_context: false
+
     definition: >
-      Number of distinct reply nodes with
-      the claim role.
+      Number of distinct components in the reply
+      identified as claims according to the
+      component taxonomy.
+
+    computation:
+      operation: count_nodes
+      source: reply
+      role: claim
+
+    limitations:
+      - Sensitive to component segmentation.
+      - May overlap with premise and conclusion counts.
+      - May correlate with reply length.
+      - Does not distinguish central claims from
+        supporting assertions.
 
   premise_count:
+    category: argument_construction
     type: count
     extraction: graph
-    category: argument_construction
+    requires_op_context: false
+
     definition: >
-      Number of distinct reply nodes with
-      the premise role.
+      Number of distinct components in the reply
+      identified as premises according to the
+      component taxonomy.
+
+    computation:
+      operation: count_nodes
+      source: reply
+      role: premise
+
+    limitations:
+      - Does not measure the strength of supporting reasoning.
+      - Does not evaluate factual correctness.
+      - May overlap with other component roles.
+      - Sensitive to component segmentation.
+      - May correlate with reply length.
+
+
+  multi_step_reasoning:
+    category: argument_construction
+    type: binary
+    extraction: graph
+    requires_op_context: false
+
+    definition: >
+      Whether the reply contains a chain of at least
+      two consecutive supporting relationships
+      between distinct argumentative components.
+
+    computation:
+      operation: support_chain_exists
+      source: reply
+      relationship: supports
+      minimum_edges: 2
+      simple_path: true
+
+    limitations:
+      - Sensitive to component segmentation.
+      - Depends on accurate relationship extraction.
+      - Does not evaluate the validity of reasoning.
+      - May overlook implicit reasoning steps.
+      - Does not distinguish short from long reasoning chains.
+      - Excludes reasoning chains involving OP components.
+
+
+  direct_rebuttal:
+    category: counterargument
+    type: binary
+    extraction: graph
+    requires_op_context: true
+
+    definition: >
+      Whether the reply contains an argumentative
+      component that directly challenges a component
+      identified in the original post.
+
+    computation:
+      operation: edge_exists
+      source: reply
+      target: op
+      relationship: attacks
+
+    limitations:
+      - Depends on accurate relationship extraction.
+      - Does not measure the strength of the rebuttal.
+      - Does not distinguish between different types
+        of argumentative challenges.
+      - Does not distinguish one rebuttal from several.
+      - May include challenging questions.
+      - May capture disagreement without substantive
+        counterargument.
 
   concession:
-    type: boolean
-    extraction: graph
     category: opposing_viewpoint_engagement
+    type: binary
+    extraction: graph
+    requires_op_context: true
+
     definition: >
-      Whether a reply component concedes
-      an OP proposition.
+      Whether the reply acknowledges the full or
+      partial validity of an OP proposition.
+
+    computation:
+      operation: edge_exists
+      source: reply
+      target: op
+      relationship: concedes
+
+
+  op_claim_reference:
+    category: opposing_viewpoint_engagement
+    type: binary
+    extraction: graph
+    requires_op_context: true
+
+    definition: >
+      Whether the reply engages with an identified
+      claim from the original post.
+
+    computation:
+      operation: edge_exists
+      source: reply
+      target: op
+      target_role: claim
+      relationships:
+        - supports
+        - attacks
+        - concedes
+        - qualifies
+        - references
+
+# LLM-EXTRACTED FEATURES
+  contradiction_identification:
+    category: counterargument
+    type: binary
+    extraction: llm
+    requires_op_context: true
+
+    definition: >
+      Whether the reply identifies an apparent logical
+      contradiction or inconsistency between propositions,
+      principles, or positions expressed in the original post.
+
+    inclusion_criteria:
+      - Identifies mutually incompatible propositions.
+      - Highlights inconsistent applications of a principle.
+      - Identifies a conclusion that conflicts with
+        another stated position.
+      - Highlights conflicting standards within the OP's argument.
+      - Uses a question to expose an apparent inconsistency.
+
+    exclusion_criteria:
+      - Merely disagrees with the OP.
+      - Contradicts the OP with an external fact.
+      - Identifies an unsupported claim without an inconsistency.
+      - Identifies differences that are not necessarily incompatible.
+      - Accuses the OP of hypocrisy without textual grounding.
+
+    examples:
+      positive:
+        - op: >
+            Freedom of speech should be absolute.
+            However, criticism of the government should be illegal.
+          reply: >
+            You cannot advocate absolute freedom of speech
+            while supporting a ban on government criticism.
+
+        - op: >
+            People should never be judged based on their income.
+            Wealthy people are inherently selfish.
+          reply: >
+            You are applying the same income-based judgment
+            that you argue people should avoid.
+
+      negative:
+        - op: "College education should be free."
+          reply: "College education should not be free."
+
+        - op: "Electric vehicles produce fewer emissions."
+          reply: "Electric vehicles require lithium batteries."
+
+    evidence_required: true
+
+    limitations:
+      - May confuse apparent tensions with logical contradictions.
+      - Depends on accurate interpretation of the OP.
+      - Does not verify whether the identified contradiction is valid.
+      - May overlook inconsistencies requiring implicit reasoning.
+      - May overlap with assumption challenges and direct rebuttals.
+      - Does not distinguish one contradiction from several.
+
+  anticipated_objection:
+    category: counterargument
+    type: binary
+    extraction: llm
+    requires_op_context: true
+
+    definition: >
+      Whether the reply anticipates a potential objection
+      to its own argument and provides a response
+      addressing that objection.
+
+    inclusion_criteria:
+      - Identifies a potential counterargument and addresses it.
+      - Anticipates criticism of its own reasoning.
+      - Responds to a possible concern before it is raised.
+      - Acknowledges a potential limitation and explains
+        why the argument still holds.
+      - May address an objection through a hypothetical scenario.
+
+    exclusion_criteria:
+      - Responds only to objections already raised by the OP.
+      - Identifies a potential objection without addressing it.
+      - Expresses uncertainty without considering a counterargument.
+      - Presents a concession without addressing a potential objection.
+      - Introduces an unrelated hypothetical scenario.
+
+    examples:
+      positive:
+        - op: "College education should not be free."
+          reply: >
+            One might argue that free college would encourage
+            students to take their education less seriously.
+            However, academic performance requirements could
+            address this concern.
+
+        - op: "Remote work is less effective than office work."
+          reply: >
+            You might worry that remote employees become
+            socially isolated, but regular team meetings
+            and optional office days could mitigate this.
+
+      negative:
+        - op: "College education should not be free."
+          reply: >
+            Free college would improve educational accessibility.
+
+        - op: "College education should not be free."
+          reply: >
+            Some people might argue that free college
+            would be expensive.
+
+    evidence_required: true
+
+    limitations:
+      - Depends on distinguishing existing from potential objections.
+      - May overlap with concession and qualified disagreement.
+      - May overlook implicitly anticipated objections.
+      - Does not evaluate the adequacy of the response.
+      - Does not distinguish one anticipated objection from several.
+
+  alternative_explanation:
+    category: argument_construction
+    type: binary
+    extraction: llm
+    requires_op_context: true
+
+    definition: >
+      Whether the reply proposes an alternative
+      explanation for an event, observation, or outcome
+      discussed in the original post.
+
+    inclusion_criteria:
+      - Proposes a different cause for an observed outcome.
+      - Introduces an alternative explanatory mechanism.
+      - Suggests additional factors that may explain an outcome.
+      - Challenges an existing explanation by offering another.
+      - Includes qualified or hypothetical explanations.
+
+    exclusion_criteria:
+      - Disagrees without providing another explanation.
+      - Proposes an alternative solution rather than an explanation.
+      - Introduces an unrelated perspective.
+      - Merely states that the OP's explanation is incorrect.
+
+    examples:
+      positive:
+        - op: "Crime increased because policing decreased."
+          reply: >
+            Rising unemployment could also explain
+            the increase in crime.
+
+        - op: "Students perform poorly because they lack motivation."
+          reply: >
+            Limited access to educational resources
+            may explain their poor performance.
+
+      negative:
+        - op: "Crime increased because policing decreased."
+          reply: "I disagree with your explanation."
+
+        - op: "Students perform poorly because they lack motivation."
+          reply: "Schools should provide free tutoring."
+
+    evidence_required: true
+
+    limitations:
+      - Does not verify the validity of alternative explanations.
+      - Does not measure explanatory strength.
+      - May overlap with causal reasoning and reframing.
+      - Depends on accurate interpretation of the OP.
+      - Does not distinguish multiple alternative explanations.
 
   causal_reasoning:
-    type: boolean
-    extraction: llm
     category: argument_construction
+    type: binary
+    extraction: llm
+    requires_op_context: false
+
     definition: >
-      Connects a cause to an effect.
+      Whether the reply presents a cause-and-effect
+      relationship as part of its argumentative reasoning.
+
+    inclusion_criteria:
+      - Explains why an event or outcome occurs.
+      - Describes how an action produces an outcome.
+      - Identifies a causal mechanism.
+      - Includes hypothetical or qualified causal relationships.
+
+    exclusion_criteria:
+      - Merely identifies a correlation.
+      - Describes events in chronological order.
+      - Provides reasoning without a causal relationship.
+
+    examples:
+      positive:
+        - "Reducing student debt could increase consumer spending."
+        - "Higher tuition discourages low-income students from applying."
+
+      negative:
+        - "Student debt and inflation both increased."
+        - "College education should be free."
+
+    evidence_required: true
+
+    limitations:
+      - Does not verify the validity of causal claims.
+      - Does not measure the strength of causal reasoning.
+      - May overlook implicitly expressed causal relationships.
+      - Does not distinguish one causal relationship from several.
 
   counterexample:
-    type: boolean
-    extraction: llm
     category: counterargument
-    definition: >
-      Presents a specific example that
-      challenges a general proposition.
-
-  personal_anecdote:
-    type: boolean
+    type: binary
     extraction: llm
-    category: evidence
-    definition: >
-      Uses personal experience as support
-      for an argumentative proposition.
+    requires_op_context: true
 
-  reframing:
-    type: boolean
-    extraction: llm
-    category: persuasive_strategy
     definition: >
-      Changes the conceptual perspective
-      through which an issue is evaluated.
+      Whether the reply presents a specific real or
+      hypothetical example that challenges a general
+      proposition, assumption, or rule expressed
+      in the original post.
+
+    inclusion_criteria:
+      - Presents an instance that contradicts a general claim.
+      - Demonstrates an exception to a proposed rule.
+      - Presents a scenario in which the OP's reasoning fails.
+      - May use real or hypothetical examples.
+      - May use personal experiences as counterexamples.
+
+    exclusion_criteria:
+      - Disagrees without providing a specific example.
+      - Provides an example that does not challenge the OP.
+      - Merely asserts that exceptions exist.
+      - Presents an unrelated example.
+
+    examples:
+      positive:
+        - op: "A college degree is necessary for financial success."
+          reply: >
+            Some successful business owners never
+            completed a college degree.
+
+        - op: "Breaking the law is always morally wrong."
+          reply: >
+            Consider someone who breaks a traffic law
+            to transport a critically injured person
+            to a hospital.
+
+      negative:
+        - op: "A college degree is necessary for financial success."
+          reply: "That is simply not true."
+
+        - op: "A college degree is necessary for financial success."
+          reply: "My brother graduated from college last year."
+
+    evidence_required: true
+
+    limitations:
+      - Does not verify the factual accuracy of examples.
+      - Does not evaluate the validity of the counterexample.
+      - May overlap with hypothetical examples and anecdotes.
+      - Depends on accurate interpretation of the OP.
+      - Does not distinguish one counterexample from several.
+
+# contextual feature 
+
+  assumption_challenge:
+    category: counterargument
+    type: binary
+    extraction: llm
+    requires_op_context: true
+
+    definition: >
+      Whether the reply challenges an explicit or
+      reasonably inferable assumption underlying
+      the original poster's argument.
+
+    inclusion_criteria:
+      - Questions an underlying assumption.
+      - Challenges a proposition treated as given.
+      - Identifies an unstated assumption in the OP's reasoning.
+      - Challenges the conditions necessary for the OP's
+        reasoning to hold.
+      - Uses a question to challenge an underlying assumption.
+
+    exclusion_criteria:
+      - Disagrees only with the OP's conclusion.
+      - Introduces an unrelated assumption.
+      - Requests clarification without challenging an assumption.
+      - Attributes an assumption to the OP without
+        reasonable textual support.
+
+    examples:
+      positive:
+        - op: "Everyone should work remotely to save commuting time."
+          reply: >
+            That assumes everyone has access to a suitable
+            working environment at home.
+
+        - op: "Increasing salaries will make employees more productive."
+          reply: >
+            Why assume that financial compensation is
+            the primary driver of employee productivity?
+
+      negative:
+        - op: "Everyone should work remotely to save commuting time."
+          reply: "I disagree. Office work is better."
+
+        - op: "Increasing salaries will make employees more productive."
+          reply: "What percentage salary increase are you proposing?"
+
+    evidence_required: true
+
+    limitations:
+      - Identifying implicit assumptions requires interpretation.
+      - May overlap with direct rebuttal and counterexamples.
+      - May incorrectly attribute assumptions to the OP.
+      - Does not evaluate whether the challenge is justified.
+      - Does not distinguish one assumption challenge from several.
+
+# ordinal feature 
 
   reasoning_development:
+    category: argument_quality
     type: ordinal
     extraction: llm
+    requires_op_context: false
+
+    definition: >
+      The extent to which the reply develops and
+      explains the reasoning used to justify its
+      argumentative propositions.
+
+    scoring_rubric:
+      0:
+        label: absent_or_weak
+        description: >
+          Presents argumentative propositions with
+          little or no supporting reasoning.
+        criteria:
+          - Makes unsupported assertions.
+          - Expresses agreement or disagreement without justification.
+          - Restates a conclusion without explaining it.
+
+      1:
+        label: partially_developed
+        description: >
+          Provides identifiable supporting reasoning,
+          but the explanation remains limited or incomplete.
+        criteria:
+          - Provides a reason without substantial elaboration.
+          - Leaves important connections unexplained.
+          - Provides limited justification for its position.
+
+      2:
+        label: well_developed
+        description: >
+          Provides substantive reasoning that explains
+          how or why the supporting propositions
+          justify the argumentative position.
+        criteria:
+          - Explains the connection between reasons and claims.
+          - Develops relevant supporting reasoning.
+          - Provides sufficient explanation to understand
+            the justification for its position.
+
+    scoring_guidelines:
+      - Evaluate the reply as a whole.
+      - Do not use word count as a proxy for development.
+      - Do not require multiple premises.
+      - Do not require empirical evidence.
+      - Do not evaluate whether the conclusion is correct.
+      - Do not evaluate whether the argument is persuasive.
+
+    examples:
+      0:
+        - "College education should be free."
+
+      1:
+        - >
+          College education should be free because
+          student debt limits economic mobility.
+
+      2:
+        - >
+          College education should be free because student
+          debt limits economic mobility. Graduates who must
+          dedicate a substantial portion of their income
+          to loan repayments have fewer resources to save,
+          purchase homes, or start businesses. Reducing this
+          financial burden could improve their economic
+          opportunities.
+
+    evidence_required: true
+
+    limitations:
+      - Requires subjective evaluation of reasoning development.
+      - May be influenced by reply length.
+      - May favor explicitly expressed reasoning.
+      - Does not evaluate logical validity or factual accuracy.
+      - May overlap with premise count and multi-step reasoning.
+      - Compresses reasoning development into three levels.
+      - May obscure differences between arguments within a reply.
+
+# evidence and justification 
+
+  empirical_evidence:
+    category: evidence_justification
+    type: binary
+    extraction: llm
+    requires_op_context: false
+
+    definition: >
+      Whether the reply uses findings from systematic
+      observation, experimentation, or data collection
+      to support an argumentative proposition.
+
+    inclusion_criteria:
+      - References findings from empirical research.
+      - Presents results from experiments or surveys.
+      - Uses systematically collected observational data.
+      - References documented real-world findings.
+      - Presents quantitative or qualitative research findings.
+      - May reference findings without a formal citation.
+
+    exclusion_criteria:
+      - Presents unsupported factual assertions.
+      - Relies solely on personal anecdotes.
+      - Uses hypothetical examples without observed data.
+      - Presents theoretical reasoning without empirical findings.
+      - References expert opinions without empirical support.
+      - Mentions a study without communicating any relevant finding.
+
+    examples:
+      positive:
+        - >
+          Studies have found that students from low-income
+          households are less likely to complete college
+          when tuition costs increase.
+
+        - >
+          Surveys of remote employees indicate higher
+          levels of job satisfaction.
+
+        - >
+          Researchers observed improved academic performance
+          after implementing smaller class sizes.
+
+      negative:
+        - "Smaller classes are obviously better for students."
+
+        - "My sister performed better in a smaller classroom."
+
+        - "Imagine a school where every class has five students."
+
+        - "A professor believes smaller classes are better."
+
+    evidence_required: true
+
+    limitations:
+      - Does not verify whether referenced research exists.
+      - Does not verify the accuracy of reported findings.
+      - Does not evaluate research methodology or credibility.
+      - May overlap with statistical and scientific evidence.
+      - May misclassify unsupported claims presented as research.
+      - Does not distinguish one empirical finding from several.
+
+  statistical_evidence:
+    category: evidence_justification
+    type: binary
+    extraction: llm
+    requires_op_context: false
+
+    definition: >
+      Whether the reply uses quantitative data or
+      statistical findings to support an argumentative
+      proposition.
+
+    inclusion_criteria:
+      - Uses percentages, proportions, or rates as evidence.
+      - Presents numerical findings from research or surveys.
+      - Uses aggregate counts or population-level statistics.
+      - References statistical relationships or trends.
+      - Uses quantitative comparisons to support an argument.
+      - May present statistics without formal citations.
+
+    exclusion_criteria:
+      - Mentions numbers without an argumentative function.
+      - Uses dates solely as temporal references.
+      - Provides numerical details within a personal anecdote
+        without presenting broader statistical evidence.
+      - Uses invented numbers solely for hypothetical scenarios.
+      - References research without quantitative findings.
+
+    examples:
+      positive:
+        - >
+          A recent survey found that 75% of employees
+          preferred remote work.
+
+        - >
+          Unemployment decreased from 8% to 5%
+          following the policy change.
+
+        - >
+          College graduates earn approximately 60%
+          more than high school graduates on average.
+
+      negative:
+        - "I graduated from college in 2019."
+
+        - "My brother earns $80,000 a year."
+
+        - "Studies suggest that remote work improves productivity."
+
+        - "Imagine a society where everyone earns $100,000."
+
+    evidence_required: true
+
+    limitations:
+      - Does not verify the accuracy of reported statistics.
+      - Does not evaluate statistical methodology.
+      - Does not assess whether statistics are misleading.
+      - May overlap substantially with empirical evidence.
+      - May confuse numerical examples with statistical evidence.
+      - Does not distinguish one statistic from several.
+
+  personal_anecdote:
+    category: evidence_justification
+    type: binary
+    extraction: llm
+    requires_op_context: false
+
+    definition: >
+      Whether the reply uses a personal experience
+      or an experience involving someone personally
+      known to the author to support an argumentative
+      proposition.
+
+    inclusion_criteria:
+      - Describes a relevant firsthand experience.
+      - References experiences of family members or friends.
+      - Uses personal observations as argumentative evidence.
+      - Uses professional or educational experiences
+        to support a proposition.
+      - Presents a personal experience as a counterexample.
+
+    exclusion_criteria:
+      - Expresses a personal opinion without an experience.
+      - Mentions personal information without an
+        argumentative function.
+      - Describes hypothetical personal experiences.
+      - References experiences of strangers or public figures.
+      - Presents systematically collected research findings
+        without a personal anecdote.
+
+    examples:
+      positive:
+        - >
+          When I switched to remote work, I became
+          more productive because I experienced fewer
+          interruptions.
+
+        - >
+          My sister was unable to attend college because
+          she could not afford tuition.
+
+        - >
+          During my five years as a teacher, I observed
+          that students participated more actively
+          in smaller classrooms.
+
+      negative:
+        - "I believe remote work is better."
+
+        - "I am 25 years old."
+
+        - "Imagine if I could not afford college."
+
+        - "A study found that remote workers are more productive."
+
+    evidence_required: true
+
+    limitations:
+      - Does not verify whether the experience occurred.
+      - Does not evaluate the representativeness of the experience.
+      - Does not measure emotional impact.
+      - May overlap with counterexamples and emotional appeals.
+      - May confuse personal opinions with personal experiences.
+      - Does not distinguish one anecdote from several.
+
+  analogy:
+    category: evidence_justification
+    type: binary
+    extraction: llm
+    requires_op_context: false
+
+    definition: >
+      Whether the reply draws a comparison between
+      distinct situations, concepts, or systems
+      to explain or support an argumentative proposition
+      based on a relevant similarity.
+
+    inclusion_criteria:
+      - Uses a familiar situation to explain an unfamiliar concept.
+      - Transfers reasoning from one situation to another.
+      - Compares structurally similar situations to support a claim.
+      - Uses an analogy to challenge an argumentative proposition.
+      - Uses a metaphor with an identifiable argumentative function.
+      - May use real or hypothetical situations.
+
+    exclusion_criteria:
+      - Makes a direct comparison without transferring reasoning.
+      - Uses figurative language solely for stylistic purposes.
+      - Presents an example without drawing an analogous relationship.
+      - Identifies superficial similarities without an
+        argumentative function.
+      - Lists differences between alternatives without
+        analogical reasoning.
+
+    examples:
+      positive:
+        - >
+          Expecting everyone to succeed without equal
+          educational opportunities is like expecting
+          runners to compete fairly when they start
+          at different positions.
+
+        - >
+          Removing all government regulations because
+          some are ineffective is like removing all
+          traffic lights because some cause delays.
+
+        - >
+          Education is like an investment: the initial
+          cost can produce substantial long-term benefits.
+
+      negative:
+        - "Public universities are cheaper than private universities."
+
+        - "My sister could not afford college."
+
+        - "Education is important for economic growth."
+
+        - "This discussion is a roller coaster."
+
+    evidence_required: true
+
+    limitations:
+      - Does not evaluate whether the analogy is logically valid.
+      - Does not distinguish strong from weak analogies.
+      - May confuse analogies with metaphors or comparisons.
+      - May overlap with hypothetical examples and counterexamples.
+      - May overlook implicitly expressed analogies.
+      - Does not distinguish one analogy from several.
+
+  analogy:
+    category: evidence_justification
+    type: binary
+    extraction: llm
+    requires_op_context: false
+
+    definition: >
+      Whether the reply draws a comparison between
+      distinct situations, concepts, or systems
+      to explain or support an argumentative proposition
+      based on a relevant similarity.
+
+    inclusion_criteria:
+      - Uses a familiar situation to explain an unfamiliar concept.
+      - Transfers reasoning from one situation to another.
+      - Compares structurally similar situations to support a claim.
+      - Uses an analogy to challenge an argumentative proposition.
+      - Uses a metaphor with an identifiable argumentative function.
+      - May use real or hypothetical situations.
+
+    exclusion_criteria:
+      - Makes a direct comparison without transferring reasoning.
+      - Uses figurative language solely for stylistic purposes.
+      - Presents an example without drawing an analogous relationship.
+      - Identifies superficial similarities without an
+        argumentative function.
+      - Lists differences between alternatives without
+        analogical reasoning.
+
+    examples:
+      positive:
+        - >
+          Expecting everyone to succeed without equal
+          educational opportunities is like expecting
+          runners to compete fairly when they start
+          at different positions.
+
+        - >
+          Removing all government regulations because
+          some are ineffective is like removing all
+          traffic lights because some cause delays.
+
+        - >
+          Education is like an investment: the initial
+          cost can produce substantial long-term benefits.
+
+      negative:
+        - "Public universities are cheaper than private universities."
+
+        - "My sister could not afford college."
+
+        - "Education is important for economic growth."
+
+        - "This discussion is a roller coaster."
+
+    evidence_required: true
+
+    limitations:
+      - Does not evaluate whether the analogy is logically valid.
+      - Does not distinguish strong from weak analogies.
+      - May confuse analogies with metaphors or comparisons.
+      - May overlap with hypothetical examples and counterexamples.
+      - May overlook implicitly expressed analogies.
+      - Does not distinguish one analogy from several.
+
+# Opposing viewpoint engagement
+
+  concession:
+    category: opposing_viewpoint_engagement
+    type: binary
+    extraction: graph
+    requires_op_context: true
+
+    definition: >
+      Whether the reply explicitly acknowledges the
+      full or partial validity of an argumentative
+      proposition expressed in the original post.
+
+    computation:
+      operation: edge_exists
+      source: reply
+      target: op
+      relationship: concedes
+
+    limitations:
+      - Depends on accurate relationship extraction.
+      - May confuse acknowledgment with genuine agreement.
+      - Does not measure the extent of the concession.
+      - Does not distinguish strategic from sincere concessions.
+      - May overlook implicitly expressed concessions.
+      - Does not distinguish one concession from several.
+      - May overlap with common ground and qualified disagreement.
+
+  common_ground:
+    category: opposing_viewpoint_engagement
+    type: binary
+    extraction: llm
+    requires_op_context: true
+
+    definition: >
+      Whether the reply explicitly identifies a shared
+      belief, value, concern, or objective between
+      the author and the original poster.
+
+    inclusion_criteria:
+      - Identifies a shared belief or principle.
+      - Establishes a mutually desired outcome.
+      - Highlights shared values or priorities.
+      - Identifies a concern shared by both parties.
+      - Establishes agreement as a foundation for further reasoning.
+
+    exclusion_criteria:
+      - Expresses politeness without identifying shared beliefs.
+      - Acknowledges the OP's perspective without expressing agreement.
+      - Assumes shared values without reasonable textual support.
+      - Identifies similarities unrelated to the argument.
+      - Merely accepts an isolated factual proposition
+        without establishing a shared position or concern.
+
+    examples:
+      positive:
+        - op: "College should not be free because taxpayers cannot afford it."
+          reply: >
+            We both want an education system that is
+            financially sustainable and accessible.
+
+        - op: "Stricter environmental regulations hurt businesses."
+          reply: >
+            I think we both agree that protecting jobs
+            and maintaining economic stability are important.
+
+      negative:
+        - op: "College education should not be free."
+          reply: "I respect your opinion."
+
+        - op: "College education should not be free."
+          reply: "I understand why you believe that."
+
+        - op: "Free college would increase government spending."
+          reply: "You're right that spending would increase."
+
+    evidence_required: true
+
+    limitations:
+      - Depends on accurate interpretation of both viewpoints.
+      - May overlap with concession and perspective acknowledgment.
+      - May incorrectly identify assumed shared values.
+      - Does not verify whether agreement is sincere.
+      - Does not measure the extent of shared beliefs.
+      - Does not distinguish one shared belief from several.
+
+  perspective_acknowledgment:
+    category: opposing_viewpoint_engagement
+    type: binary
+    extraction: llm
+    requires_op_context: true
+
+    definition: >
+      Whether the reply explicitly recognizes or
+      demonstrates understanding of the original
+      poster's perspective, concerns, motivations,
+      or reasoning without necessarily agreeing.
+
+    inclusion_criteria:
+      - Acknowledges the OP's concerns or motivations.
+      - Demonstrates understanding of the OP's reasoning.
+      - Recognizes why the OP may hold a particular position.
+      - Restates the OP's perspective in a way that
+        demonstrates understanding.
+      - Acknowledges the emotional or practical
+        considerations underlying the OP's position.
+
+    exclusion_criteria:
+      - Uses generic politeness without recognizing
+        the OP's perspective.
+      - Merely quotes the OP without demonstrating understanding.
+      - Directly disagrees without acknowledging the perspective.
+      - Misrepresents the OP's position.
+      - Attributes unsupported motivations to the OP.
+
+    examples:
+      positive:
+        - op: "College should not be free because taxpayers cannot afford it."
+          reply: >
+            I understand why the financial burden on
+            taxpayers makes you concerned about free college.
+
+        - op: "Remote work makes collaboration more difficult."
+          reply: >
+            I can see why someone who relies heavily on
+            face-to-face communication would prefer office work.
+
+      negative:
+        - op: "College education should not be free."
+          reply: "Thank you for sharing your opinion."
+
+        - op: "Remote work makes collaboration more difficult."
+          reply: "You are completely wrong."
+
+        - op: "College education should not be free."
+          reply: "You only believe that because you are selfish."
+
+    evidence_required: true
+
+    limitations:
+      - Depends on accurate interpretation of the OP.
+      - May overlap with concession and common ground.
+      - May confuse politeness with genuine acknowledgment.
+      - Does not verify whether the expressed understanding is sincere.
+      - Does not measure the depth of understanding.
+      - May overlook implicitly expressed acknowledgment.
+
+  op_claim_reference:
+    category: opposing_viewpoint_engagement
+    type: binary
+    extraction: graph
+    requires_op_context: true
+
+    definition: >
+      Whether the reply contains an argumentative
+      component that engages with a component
+      identified as a claim in the original post.
+
+    computation:
+      operation: edge_exists
+      source: reply
+      target: op
+      target_role: claim
+      relationships:
+        - supports
+        - attacks
+        - concedes
+        - qualifies
+        - references
+
+    limitations:
+      - Depends on accurate component identification.
+      - Depends on accurate relationship extraction.
+      - Does not measure the depth of engagement.
+      - Does not measure the accuracy of the reference.
+      - Does not distinguish one referenced claim from several.
+      - May overlap substantially with other contextual features.
+      - May overlook implicit references.
+
+  qualified_disagreement:
+    category: opposing_viewpoint_engagement
+    type: binary
+    extraction: llm
+    requires_op_context: true
+
+    definition: >
+      Whether the reply expresses disagreement with
+      the original poster's position while recognizing
+      conditions, exceptions, or circumstances under
+      which that position may be valid.
+
+    inclusion_criteria:
+      - Disagrees with a claim while acknowledging exceptions.
+      - Identifies circumstances under which the OP may be correct.
+      - Challenges the general applicability of the OP's position.
+      - Expresses partial rather than unconditional disagreement.
+      - Distinguishes contexts in which the OP's reasoning
+        may or may not hold.
+
+    exclusion_criteria:
+      - Expresses unconditional disagreement.
+      - Uses hedging without identifying a substantive qualification.
+      - Expresses agreement without disagreement.
+      - Uses polite language without qualifying the disagreement.
+      - Introduces conditions unrelated to the disputed proposition.
+
+    examples:
+      positive:
+        - op: "Remote work is less productive than office work."
+          reply: >
+            That may be true for jobs requiring physical
+            collaboration, but it does not necessarily
+            apply to software development.
+
+        - op: "College education should always be free."
+          reply: >
+            Free tuition makes sense for students who
+            cannot afford college, but it may be unnecessary
+            for students from wealthy households.
+
+      negative:
+        - op: "Remote work is less productive than office work."
+          reply: "I respectfully disagree."
+
+        - op: "Remote work is less productive than office work."
+          reply: "I think you might be wrong."
+
+        - op: "College education should always be free."
+          reply: "College education should never be free."
+
+    evidence_required: true
+
+    limitations:
+      - May overlap with concession and counterexamples.
+      - May confuse linguistic hedging with substantive qualification.
+      - Depends on accurate interpretation of the OP.
+      - Does not measure the extent of disagreement.
+      - Does not evaluate the validity of identified exceptions.
+      - May overlook implicitly expressed qualifications.
+
+# persuasive strategies and quality
+
+  emotional_appeal:
+    category: persuasive_strategies
+    type: binary
+    extraction: llm
+    requires_op_context: false
+
+    definition: >
+      Whether the reply appeals to emotions as a means
+      of supporting an argumentative proposition or
+      influencing the reader's judgment.
+
+    inclusion_criteria:
+      - Appeals to empathy or compassion.
+      - Highlights emotional consequences to support a claim.
+      - Appeals to fear, hope, guilt, anger, or sympathy.
+      - Uses emotionally evocative scenarios as argumentative support.
+      - Uses personal experiences to evoke an emotional response.
+      - Highlights human suffering or well-being to justify a position.
+
+    exclusion_criteria:
+      - Expresses emotions without an argumentative function.
+      - Uses positive or negative sentiment alone.
+      - Uses insults without an identifiable persuasive function.
+      - Describes consequences without appealing to emotions.
+      - Acknowledges the OP's emotions without using them
+        as argumentative support.
+
+    examples:
+      positive:
+        - >
+          Imagine the fear of a parent who cannot afford
+          life-saving treatment for their child.
+          Healthcare should not depend on income.
+
+        - >
+          No child should have to experience the humiliation
+          of going hungry at school.
+
+        - >
+          Think about the relief families would experience
+          if they no longer had to worry about student debt.
+
+      negative:
+        - "I hate this policy."
+
+        - "Your argument is ridiculous."
+
+        - "The policy would increase government spending."
+
+        - "I understand why this issue frustrates you."
+
+    evidence_required: true
+
+    limitations:
+      - Does not measure the intensity of emotional appeals.
+      - Does not distinguish between different emotions.
+      - Does not verify whether the appeal is intentional.
+      - Does not measure the reader's emotional response.
+      - May overlap with sentiment and personal anecdotes.
+      - May confuse moral reasoning with emotional appeals.
+      - May overlook subtle emotional appeals.
+
+  reframing:
+    category: persuasive_strategies
+    type: binary
+    extraction: llm
+    requires_op_context: true
+
+    definition: >
+      Whether the reply introduces a substantially
+      different conceptual framework, perspective,
+      or evaluative criterion through which the
+      original poster's issue can be understood.
+
+    inclusion_criteria:
+      - Changes the conceptual framing of the issue.
+      - Introduces a different criterion for evaluating the issue.
+      - Shifts attention from one underlying concern to another.
+      - Reinterprets the problem through a different perspective.
+      - Challenges how the OP defines or conceptualizes the issue.
+      - Presents an alternative framework for evaluating outcomes.
+
+    exclusion_criteria:
+      - Merely expresses an opposing position.
+      - Restates the OP's argument using different wording.
+      - Provides additional evidence within the same framework.
+      - Introduces an unrelated perspective.
+      - Offers an alternative explanation without changing
+        how the issue is conceptualized.
+
+    examples:
+      positive:
+        - op: "Free college is an unnecessary government expense."
+          reply: >
+            Rather than viewing education as a government
+            expense, consider it a long-term investment
+            in human capital.
+
+        - op: "Prisons should punish people who commit crimes."
+          reply: >
+            Instead of asking how much punishment someone
+            deserves, we should ask which approach best
+            prevents future harm.
+
+        - op: "Automation is a threat because it eliminates jobs."
+          reply: >
+            Rather than measuring progress by the number
+            of jobs preserved, we could measure it by
+            improvements in human well-being.
+
+      negative:
+        - op: "Free college is an unnecessary government expense."
+          reply: "Free college would not cost as much as you think."
+
+        - op: "Prisons should punish people who commit crimes."
+          reply: "Prison sentences should be shorter."
+
+        - op: "Automation eliminates jobs."
+          reply: "Automation also creates new jobs."
+
+    evidence_required: true
+
+    limitations:
+      - Identifying a conceptual framework requires interpretation.
+      - May overlap with alternative explanations and analogies.
+      - May confuse alternative perspectives with genuine reframing.
+      - Does not evaluate the validity of the new framework.
+      - Does not measure the magnitude of the conceptual shift.
+      - Does not determine whether the OP adopts the new framework.
+
+  op_relevance:
     category: argument_quality
-    allowed_values: [0, 1, 2]
-    rubric:
-      0: No supporting reasoning.
-      1: Supporting reasoning is present but underdeveloped.
-      2: Supporting reasoning is clearly developed.
+    type: ordinal
+    extraction: llm
+    requires_op_context: true
+
+    definition: >
+      The extent to which the reply addresses the
+      original poster's argumentative position,
+      reasoning, or central concerns.
+
+    scoring_rubric:
+      0:
+        label: irrelevant_or_weak
+        description: >
+          Does not meaningfully address the original
+          poster's argumentative position.
+        criteria:
+          - Discusses an unrelated issue.
+          - Addresses the general topic without engaging
+            with the OP's argument.
+          - Substantially misinterprets the OP's position.
+
+      1:
+        label: partially_relevant
+        description: >
+          Addresses some aspect of the original post,
+          but engagement with its argumentative
+          substance remains limited.
+        criteria:
+          - Addresses a peripheral concern.
+          - Responds to the position without addressing
+            its central reasoning.
+          - Contains both relevant and unrelated arguments.
+
+      2:
+        label: highly_relevant
+        description: >
+          Directly and substantively addresses the
+          original poster's central position,
+          reasoning, or concerns.
+        criteria:
+          - Engages with a central argumentative proposition.
+          - Addresses relevant underlying reasoning or concerns.
+          - Maintains focus on the disputed issue.
+
+    scoring_guidelines:
+      - Evaluate the reply in relation to the original post.
+      - Evaluate the reply as a whole.
+      - Do not require explicit quotations of the OP.
+      - Do not require agreement or disagreement.
+      - Do not require addressing every OP claim.
+      - Do not use word count as a proxy for relevance.
+      - Do not evaluate factual accuracy or persuasiveness.
+      - Allow alternative perspectives and reframing
+        when they meaningfully address the original issue.
+
+    examples:
+      0:
+        - op: >
+            College education should not be free because
+            it would increase government spending.
+          reply: >
+            College campuses should offer more sports
+            and recreational activities.
+
+      1:
+        - op: >
+            College education should not be free because
+            it would increase government spending.
+          reply: >
+            College education is important because
+            it provides better career opportunities.
+
+      2:
+        - op: >
+            College education should not be free because
+            it would increase government spending.
+          reply: >
+            Although free tuition requires public funding,
+            increased graduate earnings could generate
+            additional tax revenue that offsets some
+            of the initial government expenditure.
+
+    evidence_required: true
+
+    limitations:
+      - Depends on accurate interpretation of the OP.
+      - Requires identifying central and peripheral claims.
+      - May favor explicit engagement over implicit engagement.
+      - May overlap with OP claim reference and rebuttal.
+      - May penalize unconventional but relevant arguments.
+      - May obscure variation in relevance within a reply.
+      - Does not evaluate argumentative correctness.
+
+  evidence_integration:
+    category: argument_quality
+    type: ordinal
+    extraction: llm
+    requires_op_context: false
+
+    definition: >
+      The extent to which the reply connects and
+      integrates its supporting evidence into the
+      reasoning used to justify argumentative propositions.
+
+    scoring_rubric:
+      0:
+        label: absent_or_weak
+        description: >
+          Provides no identifiable evidence or presents
+          evidence without a meaningful connection
+          to its argumentative propositions.
+        criteria:
+          - Provides no supporting evidence.
+          - Lists evidence without connecting it to a claim.
+          - Presents evidence unrelated to its reasoning.
+
+      1:
+        label: partially_integrated
+        description: >
+          Provides relevant evidence with an identifiable
+          connection to an argumentative proposition,
+          but the connection remains underdeveloped.
+        criteria:
+          - Presents evidence supporting a claim.
+          - Leaves important evidentiary connections implicit.
+          - Provides limited explanation of how the
+            evidence supports the argument.
+
+      2:
+        label: well_integrated
+        description: >
+          Meaningfully incorporates relevant evidence
+          into the argument and explains how it supports
+          or challenges an argumentative proposition.
+        criteria:
+          - Clearly connects evidence to argumentative claims.
+          - Explains the significance of the evidence.
+          - Incorporates evidence into the supporting reasoning.
+
+    scoring_guidelines:
+      - Evaluate the reply as a whole.
+      - Do not use the number of evidence items as a proxy.
+      - Do not use word count as a proxy.
+      - Do not require formal citations.
+      - Do not prioritize statistical evidence over anecdotes.
+      - Allow empirical, statistical, experiential,
+        analogical, and hypothetical evidence.
+      - Do not verify the factual accuracy of evidence.
+      - Do not evaluate whether the argument is persuasive.
+
+    examples:
+      0:
+        - "College education should be free."
+        - >
+          College education should be free.
+          Universities offer many different degree programs.
+
+      1:
+        - >
+          College education should be free.
+          Research shows that graduates earn more
+          than individuals without college degrees.
+
+      2:
+        - >
+          Research shows that college graduates earn more
+          than individuals without college degrees.
+          Higher graduate earnings could increase tax
+          revenue, helping offset the public cost of
+          tuition. Therefore, free college could provide
+          long-term economic benefits.
+
+    evidence_required: true
+
+    limitations:
+      - Requires subjective evaluation of evidence integration.
+      - May overlap with reasoning development.
+      - May be influenced by reply length.
+      - Does not verify evidence accuracy or credibility.
+      - Does not evaluate the logical validity of evidence.
+      - Combines absent and poorly integrated evidence
+        within the same scoring level.
+      - May obscure differences between evidence items.
