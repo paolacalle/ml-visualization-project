@@ -201,3 +201,8 @@ features, in plain language: a primer, where each concept lives by layer (family
 the model's top 10 directions (PCs) linked to the features that rise / fall along them, what the model's delta score is
 made of (per-family R^2; feature correlation with the score vs. with the actual label), and what fine-tuning changed
 (fold 0, same comments). The 57 features are grouped into 10 plain-language families (`FAMILY` in `connect_features.py`).
+
+Single-chart versions for downstream use (`build_single_charts.py`, after `connect_features.py`):
+`figures/chart_concept_layers.html` (probe R^2 by feature and layer, grouped by family, with the probe explained) and
+`figures/chart_model_directions.html` (top 10 PCs linked to the named features; line width scales with |r|, capped at 5 px).
+Templates: `single_chart_common.html` (shared shell), `single_chart_layers.html`, `single_chart_directions.html`.
