@@ -27,17 +27,20 @@ class TaskBuilderTests(unittest.TestCase):
         ]
 
     def test_builds_all_model_and_run_combinations_for_each_phase(self):
-        for phase, runs in (("smoke_test", 1), ("pilot", 7), ("full", 3)):
+        expected = {"smoke_test": {"gpt": 1, "gemini": 1},
+                    "pilot": {"gpt": 7, "gemini": 7},
+                    "full": {"gpt": 1, "gemini": 3}}
+        for phase, runs in expected.items():
             with self.subTest(phase=phase):
                 tasks = build_tasks(self.inputs, self.configs, phase)
-                self.assertEqual(len(tasks), len(self.inputs) * 2 * runs)
+                self.assertEqual(len(tasks), len(self.inputs) * sum(runs.values()))
                 self.assertEqual(
                     {(task.extraction_input, task.model_name, task.phase, task.run_number)
                      for task in tasks},
                     {(item, model, phase, number)
                      for item in self.inputs
                      for model in ("gpt", "gemini")
-                     for number in range(1, runs + 1)},
+                     for number in range(1, runs[model] + 1)},
                 )
                 validate_tasks(tasks, self.configs)
 
@@ -98,9 +101,9 @@ class TaskBuilderTests(unittest.TestCase):
     def test_summarizes_planned_work(self):
         tasks = build_tasks(self.inputs, self.configs, "full")
         self.assertEqual(summarize_tasks(iter(tasks)), {
-            "total_tasks": 12,
-            "tasks_by_model": {"gpt": 6, "gemini": 6},
-            "tasks_by_run_number": {1: 4, 2: 4, 3: 4},
+            "total_tasks": 8,
+            "tasks_by_model": {"gpt": 2, "gemini": 6},
+            "tasks_by_run_number": {1: 4, 2: 2, 3: 2},
         })
         self.assertEqual(summarize_tasks(build_tasks([], self.configs, "full")), {
             "total_tasks": 0,
