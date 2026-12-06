@@ -273,10 +273,13 @@ def validate_experiment(configs: dict) -> None:
         runs = phase["runs_per_model"]
         samples = phase["sample_pairs"]
 
-        require(
-            type(runs) is int and runs > 0,
-            f"{name}: Invalid number of runs."
-        )
+        if isinstance(runs, dict):
+            require(set(runs) == set(selected_models), f"{name}: Specify runs for every selected model.")
+            counts = runs.values()
+        else:
+            counts = (runs,)
+        require(all(type(count) is int and count > 0 for count in counts),
+                f"{name}: Invalid number of runs.")
 
         require(
             samples == "all"

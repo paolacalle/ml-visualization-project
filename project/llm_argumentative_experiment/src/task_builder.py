@@ -24,11 +24,12 @@ def _input_key(extraction_input: ExtractionInput) -> tuple[str, str]:
     return extraction_input.discussion_id, extraction_input.reply_id
 
 
-def _runs_per_model(experiment: dict, phase: str) -> int:
+def runs_per_model(experiment: dict, phase: str) -> dict[str, int]:
     phases = experiment["phases"]
     if not isinstance(phase, str) or phase not in phases:
         raise ValueError(f"Unknown experiment phase: {phase!r}.")
-    return phases[phase]["runs_per_model"]
+    runs = phases[phase]["runs_per_model"]
+    return runs if isinstance(runs, dict) else {name: runs for name in experiment["extraction"]["models"]}
 
 
 def build_tasks(
@@ -42,7 +43,7 @@ def build_tasks(
     validate_models(configs)
     validate_experiment(configs)
     experiment = configs["experiment"]
-    runs = _runs_per_model(experiment, phase)
+    runs = runs_per_model(experiment, phase)
     models = experiment["extraction"]["models"]
 
     by_key = {}
@@ -56,7 +57,7 @@ def build_tasks(
         ExtractionTask(by_key[key], model_name, phase, run_number)
         for key in sorted(by_key)
         for model_name in models
-        for run_number in range(1, runs + 1)
+        for run_number in range(1, runs[model_name] + 1)
     ]
 
 
@@ -70,9 +71,9 @@ def validate_tasks(tasks: Iterable[ExtractionTask], configs: dict) -> None:
 
     for task in tasks:
         input_key = _input_key(task.extraction_input)
-        runs = _runs_per_model(experiment, task.phase)
         if task.model_name not in models:
             raise ValueError(f"Model is not selected for extraction: {task.model_name!r}.")
+        runs = runs_per_model(experiment, task.phase)[task.model_name]
         if type(task.run_number) is not int or not 1 <= task.run_number <= runs:
             raise ValueError(
                 f"{task.phase}: run number must be an integer between 1 and {runs}."

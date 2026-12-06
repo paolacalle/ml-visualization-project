@@ -36,7 +36,9 @@ phases:
   full:
     dataset_split: train
     sample_pairs: all
-    runs_per_model: 3
+    runs_per_model:
+      gpt: 1
+      gemini: 3
 
 execution:
   max_retries: 3
