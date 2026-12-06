@@ -99,3 +99,35 @@ class FullTrainingTests(unittest.TestCase):
         self.assertEqual(controller.worker_decision(40, data)[0], 25)
         data["checkpoint_p95_seconds"] = 0.01
         self.assertEqual(controller.worker_decision(25, data)[0], 40)
+
+    def test_account_key_limit_stops_dispatch_and_preserves_requeued_attempts(self):
+        class KeyLimit(Exception):
+            status_code = 403
+
+        def reject(**request):
+            raise KeyLimit("Key limit exceeded (total limit).")
+
+        self.client.extract.side_effect = reject
+        ids = self.task_ids(70)
+        with (
+            patch.object(controller, "ArgumentativeExtractor", return_value=self.extractor),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(controller.execute(self.output, self.configs, self.artifacts, ids), 3)
+        attempts = self.client.extract.call_count
+        self.assertGreater(attempts, 0)
+        self.assertLessEqual(attempts, 25)
+        with closing(self.store.connect()) as connection:
+            self.assertEqual(controller.usage(connection)["live_tasks"], attempts)
+        self.assertEqual(controller.archive_key_limit(self.output), attempts)
+        self.assertEqual(controller.archive_key_limit(self.output), 0)
+        with closing(self.store.connect()) as connection:
+            totals = controller.usage(connection)
+            self.assertEqual(totals["live_tasks"], 0)
+            self.assertEqual(totals["live_attempts"], attempts)
+            self.assertEqual(totals["account_blocked_checkpoints"], attempts)
+            self.assertEqual(totals["unbilled_key_limit_rejections"], attempts)
+            self.assertEqual(totals["accounted_usd"], controller.RESERVE * totals["interrupted_attempt_reserve"])
+            rows = connection.execute("SELECT row_json FROM account_blocked_attempts").fetchall()
+            self.assertEqual(len(rows), attempts)
+            self.assertTrue(all("Key limit exceeded" in row[0] for row in rows))

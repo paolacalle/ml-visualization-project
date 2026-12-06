@@ -7,6 +7,7 @@ from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal
+from threading import Event
 from time import perf_counter
 from itertools import islice
 from pathlib import Path
@@ -29,17 +30,29 @@ WORKER_LEVELS = (12, 25, 40, 50)
 WARMUP_WORKERS = 25
 
 
+class ProviderKeyLimit(RuntimeError):
+    """The provider key's account-level spending limit stopped request admission."""
+
+
+def key_limit_error(error):
+    return (error and error.get("status_code") in (402, 403)
+            and "key limit exceeded" in error.get("message", "").lower())
+
+
 class TimedStore(ExtractionStore):
     """Track checkpoint write latency with the frozen storage implementation."""
 
     def __init__(self, path):
         super().__init__(path)
         self.write_times = []
+        self.key_limit = Event()
 
     def save_result(self, result):
         start = perf_counter()
         try:
-            return super().save_result(result)
+            super().save_result(result)
+            if any(key_limit_error(attempt.error) for attempt in result.attempts):
+                self.key_limit.set()
         finally:
             self.write_times.append(perf_counter() - start)
 
@@ -49,7 +62,7 @@ def utc_now():
 
 
 def ledger(connection):
-    connection.execute("""
+    connection.executescript("""
         CREATE TABLE IF NOT EXISTS full_waves (
             id INTEGER PRIMARY KEY,
             started_utc TEXT NOT NULL,
@@ -59,22 +72,47 @@ def ledger(connection):
             state TEXT NOT NULL,
             uncertain_attempts INTEGER NOT NULL DEFAULT 0,
             metrics_json TEXT
-        )
+        );
+        CREATE TABLE IF NOT EXISTS account_blocked_checkpoints (
+            id INTEGER PRIMARY KEY,
+            extraction_id TEXT NOT NULL,
+            archived_utc TEXT NOT NULL,
+            checkpoint_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS account_blocked_attempts (
+            checkpoint_id INTEGER NOT NULL REFERENCES account_blocked_checkpoints(id),
+            attempt_number INTEGER NOT NULL,
+            cost REAL,
+            row_json TEXT NOT NULL,
+            PRIMARY KEY (checkpoint_id, attempt_number)
+        );
     """)
 
 
 def usage(connection):
     """Count live attempts only, keeping a reservation for missing charges."""
-    attempts = unpriced = 0
+    attempts = unpriced = unbilled_rejections = 0
     reported = Decimal(0)
-    for cost, count in connection.execute("""
-        SELECT cost, count(*) FROM attempts AS a
-        WHERE NOT EXISTS (SELECT 1 FROM pilot_reuse AS r WHERE r.extraction_id=a.extraction_id)
-        GROUP BY cost
+    for cost, rejected_before_inference, count in connection.execute("""
+        SELECT cost, rejected_before_inference, count(*) FROM (
+            SELECT cost, 0 AS rejected_before_inference FROM attempts AS a
+            WHERE NOT EXISTS (SELECT 1 FROM pilot_reuse AS r WHERE r.extraction_id=a.extraction_id)
+            UNION ALL
+            SELECT cost,
+                CASE WHEN cost IS NULL
+                          AND json_extract(row_json, '$.status') = 'api_failed'
+                          AND json_type(row_json ->> '$.attempt_json', '$.response') = 'null'
+                          AND json_extract(row_json ->> '$.attempt_json', '$.error.status_code') IN (402, 403)
+                          AND lower(json_extract(row_json ->> '$.attempt_json', '$.error.message'))
+                              LIKE '%key limit exceeded (total limit)%'
+                     THEN 1 ELSE 0 END AS rejected_before_inference
+            FROM account_blocked_attempts
+        ) GROUP BY cost, rejected_before_inference
     """):
         attempts += count
         if cost is None:
             unpriced += count
+            unbilled_rejections += rejected_before_inference * count
         else:
             reported += Decimal(str(cost)) * count
     uncertain = connection.execute(
@@ -84,10 +122,14 @@ def usage(connection):
         SELECT count(*) FROM extractions AS e
         WHERE NOT EXISTS (SELECT 1 FROM pilot_reuse AS r WHERE r.extraction_id=e.extraction_id)
     """).fetchone()[0]
+    blocked = connection.execute("SELECT count(*) FROM account_blocked_checkpoints").fetchone()[0]
     return {
         "live_tasks": live, "live_attempts": attempts, "reported_usd": reported,
-        "unpriced_attempts": unpriced, "interrupted_attempt_reserve": uncertain,
-        "accounted_attempts": attempts + uncertain, "accounted_usd": reported + (unpriced + uncertain) * RESERVE,
+        "account_blocked_checkpoints": blocked,
+        "unpriced_attempts": unpriced, "unbilled_key_limit_rejections": unbilled_rejections,
+        "interrupted_attempt_reserve": uncertain,
+        "accounted_attempts": attempts + uncertain,
+        "accounted_usd": reported + (unpriced - unbilled_rejections + uncertain) * RESERVE,
     }
 
 
@@ -125,6 +167,7 @@ def wave_status(connection, ids, elapsed, write_times):
             stats["retries"] += attempt["request_kind"] != "generation"
             stats["api_errors"] += attempt["status"] == "api_failed"
             stats["truncations"] += response.get("finish_reason") == "length"
+            stats["key_limit_rejections"] += bool(key_limit_error(error))
             stats["rate_limits"] += error.get("status_code") == 429 or error.get("category") == "rate_limit"
             stats["retryable_api_errors"] += attempt["status"] == "api_failed" and attempt["retryable"]
             if response.get("provider"):
@@ -197,6 +240,15 @@ def write_notes(output, connection, state):
         "", "| Wave | Workers | Tasks | Tasks/min | API p50/p95 (s) | SQLite p95 (s) | Repairs | Retries | 429 | Retryable API errors | Truncations | Reported USD | Decision |",
         "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
+    if totals["account_blocked_checkpoints"]:
+        lines[6:6] = [
+            f"{totals['account_blocked_checkpoints']:,} account-blocked checkpoints were archived for requeue. "
+            "Historical wave counts include those checkpoints. "
+            f"All archived attempts count toward the request cap. The spending ledger excludes the reserve "
+            f"for {totals['unbilled_key_limit_rejections']:,} explicit lifetime-limit rejections with no "
+            "inference response. Reported charges and unresolved reserves are carried forward. "
+            "[OpenRouter pricing](https://openrouter.ai/pricing#are-failed-or-fallback-attempts-billed)", "",
+        ]
     for wave in summary["waves"]:
         data = wave["metrics_json"]
         if data is None:
@@ -218,6 +270,48 @@ def write_notes(output, connection, state):
     temp = path.with_suffix(".tmp")
     temp.write_text("\n".join(lines) + "\n")
     temp.replace(path)
+
+
+def archive_key_limit(output):
+    """Requeue only provider account-limit failures, retaining their full paid and rejected history."""
+    store = ExtractionStore(output / "results.sqlite3")
+    with _exclusive_batch(output / "full-controller"), closing(store.connect()) as connection:
+        ledger(connection)
+        if connection.execute("SELECT count(*) FROM full_waves WHERE state='running'").fetchone()[0]:
+            raise ValueError("Recover the interrupted wave ledger before archiving provider failures.")
+        with connection:
+            blocked = connection.execute("""
+                SELECT e.* FROM extractions AS e
+                WHERE e.status='api_failed'
+                AND json_extract(e.result_json, '$.error.status_code') IN (402,403)
+                AND lower(json_extract(e.result_json, '$.error.message')) LIKE '%key limit exceeded%'
+                AND NOT EXISTS (SELECT 1 FROM pilot_reuse AS r WHERE r.extraction_id=e.extraction_id)
+            """).fetchall()
+            before = usage(connection)
+            now = utc_now()
+            for checkpoint in blocked:
+                key = checkpoint["extraction_id"]
+                archive_id = connection.execute(
+                    "INSERT INTO account_blocked_checkpoints(extraction_id,archived_utc,checkpoint_json) VALUES (?,?,?)",
+                    (key, now, json.dumps(dict(checkpoint))),
+                ).lastrowid
+                attempts = connection.execute("SELECT * FROM attempts WHERE extraction_id=?", (key,)).fetchall()
+                if len(attempts) != checkpoint["attempt_count"]:
+                    raise ValueError(f"Incomplete account-blocked attempt history for {key}.")
+                connection.executemany("INSERT INTO account_blocked_attempts VALUES (?,?,?,?)", [
+                    (archive_id, row["attempt_number"], row["cost"], json.dumps(dict(row)))
+                    for row in attempts
+                ])
+                connection.execute("DELETE FROM extractions WHERE extraction_id=?", (key,))
+            after = usage(connection)
+            for key in ("live_attempts", "reported_usd", "unpriced_attempts", "accounted_attempts"):
+                if before[key] != after[key]:
+                    raise ValueError(f"Requeue changed global budget accounting for {key}.")
+            released = after["unbilled_key_limit_rejections"] - before["unbilled_key_limit_rejections"]
+            if before["accounted_usd"] - after["accounted_usd"] != released * RESERVE:
+                raise ValueError("Requeue changed reserves beyond verified key-limit rejections.")
+        write_notes(output, connection, "paused at provider key limit")
+        return len(blocked)
 
 
 def verify_workload(output):
@@ -256,7 +350,7 @@ def verify_workload(output):
     return configs, artifacts, ids, saved, imported
 
 
-def execute(output, configs, artifacts, ids):
+def execute(output, configs, artifacts, ids, *, start_workers=WARMUP_WORKERS):
     database = output / "results.sqlite3"
     worker_store = TimedStore(database)
     extractor = ArgumentativeExtractor(configs, **artifacts)
@@ -269,8 +363,8 @@ def execute(output, configs, artifacts, ids):
         saved = {row[0] for row in connection.execute("SELECT extraction_id FROM extractions")}
         pending = iter([(key, task) for key, task in ids.items() if key not in saved])
         previous = connection.execute("SELECT state, metrics_json FROM full_waves ORDER BY id DESC LIMIT 1").fetchone()
-        # A restarted process reconfirms both routes at 25 workers.
-        workers = WARMUP_WORKERS
+        # A restarted process reconfirms both routes in its first wave.
+        workers = start_workers
         if previous is not None and previous["state"] == "interrupted":
             write_notes(output, connection, "resuming after interruption")
         first = True
@@ -293,10 +387,21 @@ def execute(output, configs, artifacts, ids):
                 """, (utc_now(), workers, len(wave), totals["live_tasks"])).lastrowid
             worker_store.write_times.clear()
             start = perf_counter()
+            def check_provider(_summary):
+                if worker_store.key_limit.is_set():
+                    raise ProviderKeyLimit("The extraction provider key reached its spending limit.")
+
             try:
                 result = run_batch(
                     [task for _, task in wave], runner, workers=workers, budget=budget,
+                    on_progress=check_provider,
                 )
+            except ProviderKeyLimit:
+                with connection:
+                    recover_interrupted(connection, attempts_per_task)
+                write_notes(output, connection, "paused at provider key limit")
+                print("Provider key limit reached. New admission stopped.", flush=True)
+                return 3
             except BaseException:
                 with connection:
                     recover_interrupted(connection, attempts_per_task)
@@ -325,11 +430,17 @@ def execute(output, configs, artifacts, ids):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=FULL)
-    parser.add_argument("--execute", action="store_true", help="Start paid requests for the verified training workload.")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--execute", action="store_true", help="Start paid requests for the verified training workload.")
+    action.add_argument("--archive-key-limit", action="store_true", help="Archive and requeue account-limit failures offline.")
+    parser.add_argument("--start-workers", type=int, choices=WORKER_LEVELS, default=WARMUP_WORKERS)
     args = parser.parse_args()
     configs, artifacts, ids, saved, imported = verify_workload(args.output)
+    if args.archive_key_limit:
+        print(f"Archived and requeued {archive_key_limit(args.output):,} account-limit checkpoints.")
+        return 0
     if args.execute:
-        return execute(args.output, configs, artifacts, ids)
+        return execute(args.output, configs, artifacts, ids, start_workers=args.start_workers)
     print(f"Offline dry-run — {len(ids):,} scheduled, {sum(imported.values()):,} reused, {len(ids)-len(saved):,} pending.")
     for name, (provider, model_id) in ROUTES.items():
         print(f"  {name}: {RUNS[name]} runs, {imported[name]} reused; frozen request for {model_id}, historical route {provider}.")
