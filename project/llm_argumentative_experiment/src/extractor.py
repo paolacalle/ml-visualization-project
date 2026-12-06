@@ -230,6 +230,8 @@ class ExtractionResult:
     # Error information
     error: dict[str, Any] | None = None
     
+    retryable: bool = False
+    
     @property
     def is_successful(self) -> bool:
 
@@ -398,6 +400,7 @@ class ArgumentativeExtractor:
         schema: dict,
         system_prompt: str,
         client: ExtractionClient | None = None,
+        sleep_fn=None,
     ):
 
         self.configs = configs
@@ -421,6 +424,24 @@ class ArgumentativeExtractor:
         self.prompt_hash = hashlib.sha256(
             system_prompt.encode("utf-8")
         ).hexdigest()
+        
+        execution_config = (
+            configs["experiment"]["execution"]
+        )
+
+        self.max_retries = execution_config[
+            "max_retries"
+        ]
+
+        self.retry_delay_seconds = execution_config[
+            "retry_delay_seconds"
+        ]
+        
+        self.sleep_fn = (
+            sleep_fn
+            if sleep_fn is not None
+            else time.sleep
+        )
         
     def initialize_result(
         self,
@@ -455,7 +476,7 @@ class ArgumentativeExtractor:
             attempt_count=0,
         )
         
-    def extract(
+    def _extract_once(
     self,
     extraction_input: ExtractionInput,
     model_name: str,
@@ -509,10 +530,19 @@ class ArgumentativeExtractor:
 
             result.status = ExtractionStatus.API_FAILED
 
+            result.retryable = is_retryable_api_error(
+                error
+            )
+
             result.error = {
                 "stage": "api_request",
                 "type": type(error).__name__,
                 "message": str(error),
+                "status_code": getattr(
+                    error,
+                    "status_code",
+                    None,
+                ),
             }
 
             return result
@@ -549,16 +579,16 @@ class ArgumentativeExtractor:
                 ExtractionStatus.VALIDATION_FAILED
             )
 
+            result.retryable = True
+
             result.error = {
                 "stage": "validation",
                 "type": "InvalidExtraction",
-                "message": (
-                    "Extraction failed validation."
-                ),
+                "message": "Extraction failed validation.",
             }
 
             return result
-
+        
         result.extraction = extraction
 
         # Stage 4: Build complete feature representation
@@ -597,3 +627,86 @@ class ArgumentativeExtractor:
         result.status = ExtractionStatus.SUCCESS
 
         return result
+    
+    def extract(
+        self,
+        extraction_input: ExtractionInput,
+        model_name: str,
+        phase: str,
+        run_number: int,
+    ) -> ExtractionResult:
+
+        attempts = []
+
+        max_attempts = self.max_retries + 1
+
+        started_at = datetime.now(
+            timezone.utc
+        ).isoformat()
+
+        for attempt_number in range(
+            1,
+            max_attempts + 1,
+        ):
+
+            start = time.perf_counter()
+
+            # perform a single attempt
+            result = self._extract_once(
+                extraction_input=extraction_input,
+                model_name=model_name,
+                phase=phase,
+                run_number=run_number,
+            )
+
+            elapsed = time.perf_counter() - start
+
+            # record the completed attempt
+            attempt = ExtractionAttempt(
+                attempt_number=attempt_number,
+                status=result.status,
+                timestamp=result.timestamp,
+                response=result.response,
+                validation_report=result.validation_report,
+                error=result.error,
+                retryable=result.retryable,
+                elapsed_seconds=elapsed,
+            )
+
+            attempts.append(attempt)
+
+            # attach the complete history
+            result.attempts = attempts.copy()
+
+            result.attempt_count = len(attempts)
+
+            result.timestamp = started_at
+
+            # Condition 1: Successful extraction
+            if result.is_successful:
+
+                return result
+
+            # Condition 2: Permanent failure
+            if not result.retryable:
+
+                return result
+
+            # Condition 3: Retry limit reached
+            if attempt_number == max_attempts:
+
+                return result
+
+            # Otherwise, calculate retry delay
+            delay = compute_retry_delay(
+                retry_number=attempt_number,
+                base_delay=self.retry_delay_seconds,
+            )
+
+            attempt.retry_delay_seconds = delay
+
+            self.sleep_fn(delay)
+
+        raise RuntimeError(
+            "Extraction loop exited unexpectedly."
+        )
