@@ -131,4 +131,24 @@ class ExtractionValidator:
 
             return parsed
         
+    def validate_schema(
+        self,
+        extraction: dict,
+        report: ValidationReport,
+    ) -> None:
         
+        """Validate the extraction against the JSON schema"""
+
+        # runs the schema validator and collects all errors
+        # will not raise an exception, but will populate the report with errors
+        for error in self.schema_validator.iter_errors(
+            extraction
+        ):
+
+            path = error.json_path
+
+            report.add_error(
+                code="SCHEMA_VIOLATION",
+                path=path,
+                message=error.message,
+            )        
