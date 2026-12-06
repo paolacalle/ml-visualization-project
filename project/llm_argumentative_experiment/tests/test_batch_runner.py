@@ -1,10 +1,12 @@
 import json
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier, Event, Lock
 from unittest.mock import Mock
 
 import pyarrow as pa
@@ -118,6 +120,67 @@ class BatchRunnerTests(unittest.TestCase):
         self.assertEqual(restarted.store.get_result(first.extraction_id), record)
         fresh_client.extract.assert_not_called()
 
+    def test_reports_attempts_cost_and_latency_without_counting_checkpoint_traffic(self):
+        runner, client = self.make_runner()
+        client.extract.side_effect = lambda **request: {
+            **self.success(**request), "usage": {"cost": 8.0}, "latency_seconds": 10.0,
+        }
+        run_batch(self.tasks[:1], runner)
+
+        runner, client = self.make_runner()
+
+        def scripted_extract(**request):
+            match client.extract.call_count:
+                case 1:
+                    raise TimeoutError("Offline timeout")
+                case 2:
+                    return {"finish_reason": "length", "usage": {"cost": 0.02}, "latency_seconds": 0.25}
+                case 3:
+                    return {
+                        **self.success(**request), "usage": {"cost": 0.03}, "latency_seconds": 0.5,
+                    }
+                case 4:
+                    raise RuntimeError("Offline terminal failure")
+                case 5:
+                    return {
+                        **self.success(**request), "usage": {"cost": 0.0}, "latency_seconds": 0.125,
+                    }
+            self.fail("Unexpected extra mock request")
+
+        client.extract.side_effect = scripted_extract
+        progress = []
+        summary = run_task_manifest(self.manifest, runner, on_progress=progress.append)
+
+        self.assertEqual([snapshot.total_tasks for snapshot in progress], [0, 1, 2, 3, 4])
+        self.assertTrue(all(snapshot.planned_tasks == 4 for snapshot in progress))
+        self.assertEqual([snapshot.api_attempts for snapshot in progress], [0, 0, 3, 4, 5])
+        self.assertEqual([snapshot.retries for snapshot in progress], [0, 0, 2, 2, 2])
+        self.assertIsNone(progress[1].known_cost)
+        self.assertIsNone(progress[1].average_api_latency_seconds)
+        self.assertEqual(summary.executed_by_status, {"success": 2, "api_failed": 1})
+        self.assertEqual(summary.skipped_by_status, {"success": 1})
+        self.assertEqual((summary.successful, summary.failed), (3, 1))
+        self.assertEqual(summary.api_attempts, client.extract.call_count)
+        self.assertEqual(summary.unknown_cost_attempts, 2)
+        self.assertAlmostEqual(summary.known_cost, 0.05)
+        self.assertEqual(summary.timed_api_attempts, 3)
+        self.assertAlmostEqual(summary.total_api_latency_seconds, 0.875)
+        self.assertAlmostEqual(summary.average_api_latency_seconds, 0.875 / 3)
+        self.assertGreater(summary.elapsed_seconds, 0)
+        self.assertEqual(progress[-1], summary)
+
+    def test_distinguishes_a_reported_zero_cost_from_missing_cost(self):
+        runner, _ = self.make_runner()
+        unknown = run_batch(self.tasks[:1], runner)
+        self.assertIsNone(unknown.known_cost)
+        self.assertEqual(unknown.unknown_cost_attempts, 1)
+
+        runner, client = self.make_runner()
+        client.extract.side_effect = lambda **request: {**self.success(**request), "usage": {"cost": 0.0}}
+        free = run_batch(self.tasks[1:2], runner)
+        self.assertEqual(free.known_cost, 0.0)
+        self.assertEqual(free.unknown_cost_attempts, 0)
+
     def test_resumes_after_an_interruption(self):
         runner, client = self.make_runner()
 
@@ -158,6 +221,93 @@ class BatchRunnerTests(unittest.TestCase):
         strict_runner, client = self.make_runner(resume=False)
         with self.assertRaises(FileExistsError):
             run_task_manifest(self.manifest, strict_runner)
+        client.extract.assert_not_called()
+
+    def test_caps_parallel_work_and_saves_every_task(self):
+        runner, client = self.make_runner()
+        gate = Barrier(2, timeout=5)
+        lock = Lock()
+        active = peak = 0
+
+        def tracked_extract(**request):
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            try:
+                gate.wait()
+                return self.success(**request)
+            finally:
+                with lock:
+                    active -= 1
+
+        client.extract.side_effect = tracked_extract
+        progress = []
+        summary = run_task_manifest(self.manifest, runner, workers=2, on_progress=progress.append)
+        self.assertEqual(peak, 2)
+        self.assertEqual(summary.executed_by_status, {"success": 4})
+        self.assertEqual([snapshot.api_attempts for snapshot in progress], [0, 1, 2, 3, 4])
+        self.assertEqual(sum(row["extraction_count"] for row in runner.store.get_summary()), 4)
+
+        restarted, fresh_client = self.make_runner()
+        summary = run_task_manifest(self.manifest, restarted, workers=2)
+        self.assertEqual(summary.skipped_by_status, {"success": 4})
+        self.assertEqual(summary.api_attempts, 0)
+        self.assertIsNone(summary.known_cost)
+        fresh_client.extract.assert_not_called()
+
+    def test_rejects_an_overlapping_batch_before_it_calls_the_client(self):
+        runner, client = self.make_runner()
+        competing, competing_client = self.make_runner()
+        started = Event()
+        release = Event()
+
+        def held_extract(**request):
+            started.set()
+            if not release.wait(timeout=10):
+                raise RuntimeError("Timed out waiting to finish the test batch.")
+            return self.success(**request)
+
+        client.extract.side_effect = held_extract
+        with ThreadPoolExecutor(max_workers=1) as background:
+            first = background.submit(run_task_manifest, self.manifest, runner, workers=2)
+            try:
+                self.assertTrue(started.wait(timeout=5))
+                with self.assertRaisesRegex(RuntimeError, "A batch is already running"):
+                    run_task_manifest(self.manifest, competing, workers=2)
+                competing_client.extract.assert_not_called()
+            finally:
+                release.set()
+            self.assertEqual(first.result(timeout=10).executed_by_status, {"success": 4})
+
+        summary = run_task_manifest(self.manifest, competing, workers=2)
+        self.assertEqual(summary.skipped, 4)
+        competing_client.extract.assert_not_called()
+
+    def test_parallel_interruption_stops_dispatch_and_releases_the_batch(self):
+        runner, client = self.make_runner()
+        gate = Barrier(2, timeout=5)
+
+        def interrupt(**request):
+            gate.wait()
+            raise KeyboardInterrupt
+
+        client.extract.side_effect = interrupt
+        with self.assertRaises(KeyboardInterrupt):
+            run_task_manifest(self.manifest, runner, workers=2)
+        self.assertEqual(client.extract.call_count, 2)
+        self.assertEqual(runner.store.get_summary(), [])
+
+        restarted, fresh_client = self.make_runner()
+        summary = run_task_manifest(self.manifest, restarted, workers=2)
+        self.assertEqual(summary.executed_by_status, {"success": 4})
+        self.assertEqual(fresh_client.extract.call_count, 4)
+
+    def test_rejects_invalid_worker_counts(self):
+        runner, client = self.make_runner()
+        for workers in (0, -1, True, 1.5):
+            with self.subTest(workers=workers), self.assertRaisesRegex(ValueError, "positive integer"):
+                run_batch(self.tasks, runner, workers=workers)
         client.extract.assert_not_called()
 
 
