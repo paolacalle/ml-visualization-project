@@ -167,3 +167,26 @@ rules:
 
     - source: reply
       target: op
+
+  inference_guidelines:
+    - Relationships may be inferred between
+      explicitly identified components.
+
+    - Inferred relationships must have reasonable
+      textual grounding.
+
+    - Do not invent unstated argumentative components
+      to establish relationships.
+
+    - Mark inferred relationships explicitly.
+
+    - Do not establish relationships solely because
+      two components discuss the same topic.
+
+    - Leave components disconnected when no
+      identifiable relationship exists.
+
+  edge_identity:
+    - source
+    - target
+    - type

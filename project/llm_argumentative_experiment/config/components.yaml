@@ -139,3 +139,24 @@ rules:
   infer_unstated_answers: false
   require_question_mark: false
   allow_question_role_overlap: true
+
+  segmentation_guidelines:
+    - Identify the smallest meaningful argumentative
+      component that preserves its intended meaning.
+
+    - Separate distinct propositions when possible.
+
+    - Do not split a single proposition unnecessarily.
+
+    - Assign multiple roles to the same component
+      rather than creating duplicate components.
+
+    - Preserve qualifiers and negations that affect meaning.
+
+    - Extract components directly from the original text
+      without paraphrasing or rewriting them.
+
+    - Preserve enough context for the component
+      to remain interpretable.
+
+    - Do not invent missing premises or conclusions.

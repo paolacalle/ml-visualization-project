@@ -5,24 +5,75 @@ description: >
   in ChangeMyView opening replies.
 
 settings:
-  prediction_unit: reply
+  extraction_unit: reply
+  prediction_unit: matched_pair
+
   use_op_context: true
   use_delta_label: false
   use_subsequent_comments: false
   use_competing_reply: false
-  require_evidence: true
+
   allow_uncertain: true
   allow_not_applicable: true
   missing_value: null
 
+evidence_policy:
+  require_for_positive_binary: true
+  require_for_nonzero_ordinal: true
+  require_for_positive_count: true
+
+  allow_empty_for_zero_values: true
+  allow_empty_for_uncertain: true
+  allow_empty_for_not_applicable: true
+
+  require_exact_text_spans: true
+  require_reply_evidence_for_positive_values: true
+  allow_op_context_evidence: true
+
+  graph_evidence_from_components_and_relationships: true
+
+value_policy:
+  statuses:
+    valid:
+      description: >
+        A feature value was successfully determined
+        according to its definition and allowed values.
+
+    uncertain:
+      description: >
+        The feature cannot be reliably determined
+        from the available text.
+      value: null
+
+    not_applicable:
+      description: >
+        The feature cannot be meaningfully evaluated
+        for the available input.
+      value: null
+
+    invalid:
+      description: >
+        Extraction or validation failed.
+      value: null
+
+  rules:
+    - Zero represents a valid numerical feature value.
+    - Missing values must not be converted to zero.
+    - Invalid extractions must not be treated as absent features.
+    - Uncertainty must not be treated as absence.
+    - Invalid status is assigned by the validation pipeline.
+
 feature_types:
   binary:
+    data_type: integer
     allowed_values: [0, 1]
 
   count:
+    data_type: integer
     minimum: 0
 
   ordinal:
+    data_type: integer
     allowed_values: [0, 1, 2]
 
 extraction_methods:
@@ -100,8 +151,9 @@ features:
 
     computation:
       operation: support_chain_exists
-      source: reply
-      relationship: supports
+      node_source: reply
+      relationships:
+        - supports
       minimum_edges: 2
       simple_path: true
 
@@ -129,7 +181,8 @@ features:
       operation: edge_exists
       source: reply
       target: op
-      relationship: attacks
+      relationships:
+        - attacks
 
     limitations:
       - Depends on accurate relationship extraction.
@@ -140,45 +193,6 @@ features:
       - May include challenging questions.
       - May capture disagreement without substantive
         counterargument.
-
-  concession:
-    category: opposing_viewpoint_engagement
-    type: binary
-    extraction: graph
-    requires_op_context: true
-
-    definition: >
-      Whether the reply acknowledges the full or
-      partial validity of an OP proposition.
-
-    computation:
-      operation: edge_exists
-      source: reply
-      target: op
-      relationship: concedes
-
-
-  op_claim_reference:
-    category: opposing_viewpoint_engagement
-    type: binary
-    extraction: graph
-    requires_op_context: true
-
-    definition: >
-      Whether the reply engages with an identified
-      claim from the original post.
-
-    computation:
-      operation: edge_exists
-      source: reply
-      target: op
-      target_role: claim
-      relationships:
-        - supports
-        - attacks
-        - concedes
-        - qualifies
-        - references
 
 # LLM-EXTRACTED FEATURES
   contradiction_identification:
@@ -836,70 +850,62 @@ features:
       - May overlook implicitly expressed analogies.
       - Does not distinguish one analogy from several.
 
-  analogy:
+  hypothetical_example:
     category: evidence_justification
     type: binary
     extraction: llm
     requires_op_context: false
 
     definition: >
-      Whether the reply draws a comparison between
-      distinct situations, concepts, or systems
-      to explain or support an argumentative proposition
-      based on a relevant similarity.
+      Whether the reply presents an imagined scenario
+      or hypothetical situation to illustrate, support,
+      or challenge an argumentative proposition.
 
     inclusion_criteria:
-      - Uses a familiar situation to explain an unfamiliar concept.
-      - Transfers reasoning from one situation to another.
-      - Compares structurally similar situations to support a claim.
-      - Uses an analogy to challenge an argumentative proposition.
-      - Uses a metaphor with an identifiable argumentative function.
-      - May use real or hypothetical situations.
+      - Introduces an imagined scenario.
+      - Uses a thought experiment.
+      - Presents a hypothetical counterexample.
+      - Uses a hypothetical situation to illustrate
+        potential consequences.
+      - Uses a question to introduce a concrete
+        hypothetical scenario.
 
     exclusion_criteria:
-      - Makes a direct comparison without transferring reasoning.
-      - Uses figurative language solely for stylistic purposes.
-      - Presents an example without drawing an analogous relationship.
-      - Identifies superficial similarities without an
-        argumentative function.
-      - Lists differences between alternatives without
-        analogical reasoning.
+      - Describes an actual personal experience.
+      - Presents empirical observations.
+      - Expresses uncertainty without introducing a scenario.
+      - Uses conditional reasoning without a concrete example.
+      - Introduces an unrelated hypothetical situation.
 
     examples:
       positive:
         - >
-          Expecting everyone to succeed without equal
-          educational opportunities is like expecting
-          runners to compete fairly when they start
-          at different positions.
+          Imagine two equally qualified students,
+          one from a wealthy family and one from a
+          low-income family. Only one can afford tuition.
 
         - >
-          Removing all government regulations because
-          some are ineffective is like removing all
-          traffic lights because some cause delays.
+          Suppose a company eliminated all safety
+          regulations to reduce operating costs.
+          What would happen to employee safety?
 
         - >
-          Education is like an investment: the initial
-          cost can produce substantial long-term benefits.
+          Consider someone who breaks a traffic law
+          to transport an injured person to a hospital.
 
       negative:
-        - "Public universities are cheaper than private universities."
-
         - "My sister could not afford college."
-
-        - "Education is important for economic growth."
-
-        - "This discussion is a roller coaster."
+        - "Free tuition might improve economic mobility."
+        - "Studies show that tuition affects enrollment."
 
     evidence_required: true
 
     limitations:
-      - Does not evaluate whether the analogy is logically valid.
-      - Does not distinguish strong from weak analogies.
-      - May confuse analogies with metaphors or comparisons.
-      - May overlap with hypothetical examples and counterexamples.
-      - May overlook implicitly expressed analogies.
-      - Does not distinguish one analogy from several.
+      - Does not evaluate the plausibility of the scenario.
+      - Does not evaluate its logical validity.
+      - May overlap with analogy and counterexample.
+      - May confuse conditional reasoning with hypothetical examples.
+      - Does not distinguish one hypothetical example from several.
 
 # Opposing viewpoint engagement
 
@@ -918,7 +924,8 @@ features:
       operation: edge_exists
       source: reply
       target: op
-      relationship: concedes
+      relationships:
+        - concedes
 
     limitations:
       - Depends on accurate relationship extraction.
