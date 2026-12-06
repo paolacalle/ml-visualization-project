@@ -1,0 +1,54 @@
+{
+  "is_valid": false,
+  "errors": [
+    {
+      "code": "DUPLICATE_COMPONENT",
+      "path": "nodes[1].text",
+      "message": "Duplicate argumentative component."
+    }
+  ],
+  "warnings": [
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "nodes[0].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "nodes[1].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "NO_REPLY_NODES",
+      "path": "nodes",
+      "message": "No argumentative components extracted from reply."
+    }
+  ],
+  "statistics": {
+    "exact_span_count": 0,
+    "recovered_span_count": 2,
+    "ambiguous_span_count": 0,
+    "unmatched_span_count": 0,
+    "node_count": 2,
+    "reply_node_count": 0,
+    "op_node_count": 2
+  },
+  "spans": {
+    "nodes[0].text": {
+      "extracted_text": "College education should not be free because it would increase government spending and place an unfair burden on taxpayers.",
+      "status": "recovered",
+      "text": "College education should not be free because it\nwould increase government spending and place an\nunfair burden on taxpayers.",
+      "start": 0,
+      "end": 123,
+      "candidate_count": 1
+    },
+    "nodes[1].text": {
+      "extracted_text": "College education should not be free because it would increase government spending and place an unfair burden on taxpayers.",
+      "status": "recovered",
+      "text": "College education should not be free because it\nwould increase government spending and place an\nunfair burden on taxpayers.",
+      "start": 0,
+      "end": 123,
+      "candidate_count": 1
+    }
+  }
+}

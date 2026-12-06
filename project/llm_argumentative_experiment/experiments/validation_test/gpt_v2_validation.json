@@ -1,0 +1,23 @@
+{
+  "is_valid": false,
+  "errors": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.nodes[1].text",
+      "message": "'' should be non-empty"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.nodes[1].roles",
+      "message": "[] should be non-empty"
+    }
+  ],
+  "warnings": [],
+  "statistics": {
+    "exact_span_count": 0,
+    "recovered_span_count": 0,
+    "ambiguous_span_count": 0,
+    "unmatched_span_count": 0
+  },
+  "spans": {}
+}

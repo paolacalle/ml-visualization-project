@@ -1,0 +1,232 @@
+{
+  "is_valid": true,
+  "errors": [],
+  "warnings": [
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "nodes[0].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "nodes[1].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "nodes[2].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "nodes[3].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "nodes[4].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "nodes[5].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "nodes[6].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "features.personal_anecdote.evidence[0].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "features.reframing.evidence[0].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "features.op_relevance.evidence[0].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "features.evidence_integration.evidence[0].text",
+      "message": "Original span recovered."
+    },
+    {
+      "code": "WHITESPACE_RECOVERED",
+      "path": "features.evidence_integration.evidence[1].text",
+      "message": "Original span recovered."
+    }
+  ],
+  "statistics": {
+    "exact_span_count": 6,
+    "recovered_span_count": 12,
+    "ambiguous_span_count": 0,
+    "unmatched_span_count": 0,
+    "node_count": 7,
+    "reply_node_count": 4,
+    "op_node_count": 3,
+    "edge_count": 5,
+    "feature_count": 19,
+    "feature_status_counts": {
+      "valid": 19,
+      "uncertain": 0,
+      "not_applicable": 0
+    },
+    "positive_feature_count": 9,
+    "zero_feature_count": 10,
+    "null_feature_count": 0,
+    "evidence_count": 11
+  },
+  "spans": {
+    "nodes[0].text": {
+      "extracted_text": "College education should not be free because it would increase government spending and place an unfair burden on taxpayers.",
+      "status": "recovered",
+      "text": "College education should not be free because it\nwould increase government spending and place an\nunfair burden on taxpayers.",
+      "start": 0,
+      "end": 123,
+      "candidate_count": 1
+    },
+    "nodes[1].text": {
+      "extracted_text": "it would increase government spending",
+      "status": "recovered",
+      "text": "it\nwould increase government spending",
+      "start": 45,
+      "end": 82,
+      "candidate_count": 1
+    },
+    "nodes[2].text": {
+      "extracted_text": "place an unfair burden on taxpayers.",
+      "status": "recovered",
+      "text": "place an\nunfair burden on taxpayers.",
+      "start": 87,
+      "end": 123,
+      "candidate_count": 1
+    },
+    "nodes[3].text": {
+      "extracted_text": "I understand your concern about the financial burden on taxpayers.",
+      "status": "recovered",
+      "text": "I understand your concern about the financial\nburden on taxpayers.",
+      "start": 0,
+      "end": 66,
+      "candidate_count": 1
+    },
+    "nodes[4].text": {
+      "extracted_text": "However, reducing student debt could increase consumer spending and economic growth.",
+      "status": "recovered",
+      "text": "However, reducing student debt could increase\nconsumer spending and economic growth.",
+      "start": 68,
+      "end": 152,
+      "candidate_count": 1
+    },
+    "nodes[5].text": {
+      "extracted_text": "My sister was unable to attend college because she could not afford tuition.",
+      "status": "recovered",
+      "text": "My sister was unable to attend college because\nshe could not afford tuition.",
+      "start": 154,
+      "end": 230,
+      "candidate_count": 1
+    },
+    "nodes[6].text": {
+      "extracted_text": "Rather than viewing education solely as a government expense, consider it a long-term investment in human capital.",
+      "status": "recovered",
+      "text": "Rather than viewing education solely as a\ngovernment expense, consider it a long-term\ninvestment in human capital.",
+      "start": 232,
+      "end": 346,
+      "candidate_count": 1
+    },
+    "features.contradiction_identification.evidence[0].text": {
+      "extracted_text": "I understand your concern about the financial\nburden on taxpayers.",
+      "status": "exact",
+      "text": "I understand your concern about the financial\nburden on taxpayers.",
+      "start": 0,
+      "end": 66,
+      "candidate_count": 1
+    },
+    "features.alternative_explanation.evidence[0].text": {
+      "extracted_text": "However, reducing student debt could increase\nconsumer spending and economic growth.",
+      "status": "exact",
+      "text": "However, reducing student debt could increase\nconsumer spending and economic growth.",
+      "start": 68,
+      "end": 152,
+      "candidate_count": 1
+    },
+    "features.causal_reasoning.evidence[0].text": {
+      "extracted_text": "However, reducing student debt could increase\nconsumer spending and economic growth.",
+      "status": "exact",
+      "text": "However, reducing student debt could increase\nconsumer spending and economic growth.",
+      "start": 68,
+      "end": 152,
+      "candidate_count": 1
+    },
+    "features.reasoning_development.evidence[0].text": {
+      "extracted_text": "However, reducing student debt could increase\nconsumer spending and economic growth.",
+      "status": "exact",
+      "text": "However, reducing student debt could increase\nconsumer spending and economic growth.",
+      "start": 68,
+      "end": 152,
+      "candidate_count": 1
+    },
+    "features.personal_anecdote.evidence[0].text": {
+      "extracted_text": "My sister was unable to attend college because she could not afford tuition.",
+      "status": "recovered",
+      "text": "My sister was unable to attend college because\nshe could not afford tuition.",
+      "start": 154,
+      "end": 230,
+      "candidate_count": 1
+    },
+    "features.common_ground.evidence[0].text": {
+      "extracted_text": "I understand your concern about the financial\nburden on taxpayers.",
+      "status": "exact",
+      "text": "I understand your concern about the financial\nburden on taxpayers.",
+      "start": 0,
+      "end": 66,
+      "candidate_count": 1
+    },
+    "features.perspective_acknowledgment.evidence[0].text": {
+      "extracted_text": "I understand your concern about the financial\nburden on taxpayers.",
+      "status": "exact",
+      "text": "I understand your concern about the financial\nburden on taxpayers.",
+      "start": 0,
+      "end": 66,
+      "candidate_count": 1
+    },
+    "features.reframing.evidence[0].text": {
+      "extracted_text": "Rather than viewing education solely as a government expense, consider it a long-term investment in human capital.",
+      "status": "recovered",
+      "text": "Rather than viewing education solely as a\ngovernment expense, consider it a long-term\ninvestment in human capital.",
+      "start": 232,
+      "end": 346,
+      "candidate_count": 1
+    },
+    "features.op_relevance.evidence[0].text": {
+      "extracted_text": "However, reducing student debt could increase consumer spending and economic growth.",
+      "status": "recovered",
+      "text": "However, reducing student debt could increase\nconsumer spending and economic growth.",
+      "start": 68,
+      "end": 152,
+      "candidate_count": 1
+    },
+    "features.evidence_integration.evidence[0].text": {
+      "extracted_text": "However, reducing student debt could increase consumer spending and economic growth.",
+      "status": "recovered",
+      "text": "However, reducing student debt could increase\nconsumer spending and economic growth.",
+      "start": 68,
+      "end": 152,
+      "candidate_count": 1
+    },
+    "features.evidence_integration.evidence[1].text": {
+      "extracted_text": "My sister was unable to attend college because she could not afford tuition.",
+      "status": "recovered",
+      "text": "My sister was unable to attend college because\nshe could not afford tuition.",
+      "start": 154,
+      "end": 230,
+      "candidate_count": 1
+    }
+  }
+}
