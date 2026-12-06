@@ -18,10 +18,10 @@ from openai import (
 from copy import deepcopy
 
 # internal pkg imports
-from client import ExtractionClient
+from client import AuthenticationFailure, ExtractionClient, classify_provider_failure
 from validator import ExtractionValidator
 
-from prompt_builder import build_user_prompt
+from prompt_builder import build_user_prompt, build_validation_repair_prompt
 
 from feature_builder import (
     build_features,
@@ -151,6 +151,8 @@ class ExtractionAttempt:
     elapsed_seconds: float | None = None
 
     retry_delay_seconds: float | None = None
+    request_kind: str = "generation"
+    request_prompt_hash: str | None = None
 
     @property
     def cost(self) -> float | None:
@@ -421,7 +423,7 @@ class ArgumentativeExtractor:
         self.client = (
             client
             if client is not None
-            else ExtractionClient(self.configs)
+            else ExtractionClient(self.configs, schema=self.schema)
         )
 
         self.validator = ExtractionValidator(
@@ -448,6 +450,13 @@ class ArgumentativeExtractor:
         self.retry_delay_seconds = execution_config[
             "retry_delay_seconds"
         ]
+
+        self.max_validation_repairs = execution_config.get("max_validation_repairs")
+        if self.max_validation_repairs is not None and (
+            type(self.max_validation_repairs) is not int
+            or not 0 <= self.max_validation_repairs <= self.max_retries
+        ):
+            raise ValueError("max_validation_repairs must be between zero and max_retries.")
 
         self.sleep_fn = (
             sleep_fn
@@ -525,6 +534,8 @@ class ArgumentativeExtractor:
     phase: str,
     run_number: int,
     user_prompt: str,
+        *,
+        request_prompt: str | None = None,
     ) -> ExtractionResult:
 
         result = self.initialize_result(
@@ -544,28 +555,44 @@ class ArgumentativeExtractor:
             result.response = self.client.extract(
                 model_name=model_name,
                 system_prompt=self.system_prompt,
-                user_prompt=user_prompt,
+                user_prompt=user_prompt if request_prompt is None else request_prompt,
             )
 
         except Exception as error:
 
+            code = getattr(error, "status_code", None)
+            body = getattr(error, "body", None)
+            failure = classify_provider_failure(body if isinstance(body, dict) else {}, code)
+            if failure is not None and failure.category == "authentication":
+                raise AuthenticationFailure("The provider rejected the API credentials.") from None
             result.status = ExtractionStatus.API_FAILED
 
-            result.retryable = is_retryable_api_error(
-                error
-            )
+            result.retryable = failure.retryable if failure is not None else is_retryable_api_error(error)
 
             result.error = {
                 "stage": "api_request",
                 "type": type(error).__name__,
                 "message": str(error),
-                "status_code": getattr(
-                    error,
-                    "status_code",
-                    None,
-                ),
+                "status_code": code,
             }
+            if failure is not None:
+                result.error["category"] = failure.category
 
+            return result
+
+        failure = classify_provider_failure(result.response)
+        if failure is not None and (failure.category != "truncated" or self.validator.remediate):
+            if failure.category == "authentication":
+                raise AuthenticationFailure("The provider rejected the API credentials.")
+            result.status = ExtractionStatus.API_FAILED
+            result.retryable = failure.retryable
+            result.error = {
+                "stage": "api_request",
+                "type": "ProviderFailure",
+                "category": failure.category,
+                "status_code": failure.status_code,
+                "message": f"Provider response classified as {failure.category}.",
+            }
             return result
 
         # Stage 3: Validate extraction
@@ -668,6 +695,9 @@ class ArgumentativeExtractor:
         user_prompt = self.prepare_user_prompt(
             extraction_input
         )
+        request_prompt = user_prompt
+        request_kind = "generation"
+        repairs = transient_retries = 0
 
         for attempt_number in range(
             1,
@@ -683,6 +713,7 @@ class ArgumentativeExtractor:
                 phase=phase,
                 run_number=run_number,
                 user_prompt=user_prompt,
+                request_prompt=request_prompt,
             )
 
             elapsed = time.perf_counter() - start
@@ -697,6 +728,8 @@ class ArgumentativeExtractor:
                 error=result.error,
                 retryable=result.retryable,
                 elapsed_seconds=elapsed,
+                request_kind=request_kind,
+                request_prompt_hash=hashlib.sha256(request_prompt.encode("utf-8")).hexdigest(),
             )
 
             attempts.append(attempt)
@@ -723,9 +756,26 @@ class ArgumentativeExtractor:
 
                 return result
 
+            if self.max_validation_repairs is not None:
+                if result.status == ExtractionStatus.VALIDATION_FAILED:
+                    if repairs >= self.max_validation_repairs:
+                        return result
+                    repairs += 1
+                    request_kind = "validation_repair"
+                    request_prompt = build_validation_repair_prompt(
+                        user_prompt, result.validation_report["errors"]
+                    )
+                    continue
+                if transient_retries >= self.max_retries - self.max_validation_repairs:
+                    return result
+                transient_retries += 1
+                request_kind = "transient_retry"
+            else:
+                request_kind = "transient_retry" if result.status == ExtractionStatus.API_FAILED else "legacy_retry"
+
             # Otherwise, calculate retry delay
             delay = compute_retry_delay(
-                retry_number=attempt_number,
+                retry_number=transient_retries if self.max_validation_repairs is not None else attempt_number,
                 base_delay=self.retry_delay_seconds,
             )
 

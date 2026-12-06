@@ -158,6 +158,8 @@ def build_evidence_schema() -> dict:
 def build_feature_schema(
     feature: dict,
     feature_types: dict,
+    *,
+    couple_status_and_value: bool = False,
 ) -> dict:
     
     """Builds a JSON schema for a feature in the argumentative experiment.
@@ -195,6 +197,21 @@ def build_feature_schema(
     if "minimum" in type_config:
         value_schema["minimum"] = type_config["minimum"]
 
+    evidence_schema = {"type": "array", "items": build_evidence_schema()}
+    if couple_status_and_value:
+        return {"anyOf": [
+            object_schema({
+                "value": value_schema,
+                "status": {"type": "string", "enum": ["valid"]},
+                "evidence": evidence_schema,
+            }),
+            object_schema({
+                "value": {"type": "null"},
+                "status": {"type": "string", "enum": ["uncertain", "not_applicable"]},
+                "evidence": evidence_schema,
+            }),
+        ]}
+
     return object_schema({
         "value": {
             "anyOf": [
@@ -210,13 +227,10 @@ def build_feature_schema(
                 "not_applicable",
             ],
         },
-        "evidence": {
-            "type": "array",
-            "items": build_evidence_schema(),
-        },
+        "evidence": evidence_schema,
     })
     
-def build_features_schema(configs: dict) -> dict:
+def build_features_schema(configs: dict, *, couple_status_and_value: bool = False) -> dict:
     """Builds a JSON schema for all LLM extracted features in the argumentative experiment.
     Each feature must conform to the schema defined in the build_feature_schema function.
     """
@@ -226,6 +240,7 @@ def build_features_schema(configs: dict) -> dict:
         name: build_feature_schema(
             feature,
             config["feature_types"],
+            couple_status_and_value=couple_status_and_value,
         )
         for name, feature in config["features"].items()
         if feature["extraction"] == "llm"
@@ -233,7 +248,7 @@ def build_features_schema(configs: dict) -> dict:
 
     return object_schema(properties)
 
-def build_schema(configs: dict) -> dict:
+def build_schema(configs: dict, *, couple_status_and_value: bool = False) -> dict:
     """Builds the complete JSON schema for the argumentative experiment 
     based on the features.yaml configuration file."""
 
@@ -246,7 +261,7 @@ def build_schema(configs: dict) -> dict:
             "type": "array",
             "items": build_edge_schema(configs),
         },
-        "features": build_features_schema(configs),
+        "features": build_features_schema(configs, couple_status_and_value=couple_status_and_value),
     })
 
     # the json rules we followed :)

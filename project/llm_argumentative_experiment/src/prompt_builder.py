@@ -86,6 +86,23 @@ def prompt_hash(prompt: str) -> str:
     return hashlib.sha256(
         prompt.encode("utf-8")
     ).hexdigest()
+
+
+def build_validation_repair_prompt(original: str, issues: list[dict]) -> str:
+    """Request a full replacement using the original text and validation findings."""
+    payload = json.loads(original)
+    payload["validation_repair"] = {
+        "instruction": (
+            "Return a complete replacement JSON object. Use only op and reply as evidence. "
+            "Copy short exact spans from the named source, use only allowed labels, "
+            "check all edge IDs, and pair each feature status with its permitted value."
+        ),
+        "issues": [
+            {"code": issue["code"], "path": issue["path"]}
+            for issue in issues[:12]
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False)
     
     
 ### COMPONENT & RELATIONSHIP INSTRUCTION FORMATTING ###
@@ -421,6 +438,27 @@ def build_system_prompt(configs: dict) -> str:
     ]
 
     return "\n\n".join(sections)
+
+
+def build_system_prompt_v3(configs: dict) -> str:
+    checks = """
+## FINAL CHECKS
+
+- Copy the shortest exact phrase that supports each annotation. Check every
+  quote against the named input field after JSON decoding.
+- Node roles are claim, premise, evidence, conclusion, and question. Use
+  supports, attacks, concedes, qualifies, and references only as edge types.
+  Argumentative strategies belong in features.
+- Give OP nodes O-prefixed IDs and reply nodes R-prefixed IDs. Every edge
+  endpoint must match an ID in nodes.
+- Use a numeric value with valid, including zero when a feature is absent.
+  Use null with uncertain or not_applicable. Supply exact reply evidence
+  for each positive value.
+- If the request includes validation_repair, return the full corrected
+  JSON object. Use only the op and reply fields as textual evidence.
+""".strip()
+    return build_system_prompt(configs) + "\n\n" + checks
+
 
 if __name__ == "__main__":
 

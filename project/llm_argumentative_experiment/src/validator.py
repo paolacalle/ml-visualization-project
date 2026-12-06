@@ -6,6 +6,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 from dataclasses import dataclass, field, asdict
+from normalizer import bold_text_with_offsets, deduplicate_roles
 
 @dataclass
 class ValidationIssue:
@@ -104,11 +105,14 @@ class SpanMatch:
     end: int | None = None
 
     candidate_count: int = 0
+    normalization: tuple[str, ...] = ()
     
     
 def match_span(
     extracted_text: str,
     source_text: str,
+    *,
+    allow_markdown_bold: bool = False,
 ) -> SpanMatch:
 
     if not extracted_text.strip():
@@ -176,7 +180,25 @@ def match_span(
             start=start,
             end=end,
             candidate_count=1,
+            normalization=("whitespace",),
         )
+
+    if allow_markdown_bold:
+        plain_source, offsets = bold_text_with_offsets(source_text)
+        plain_quote, _ = bold_text_with_offsets(extracted_text)
+        if plain_quote.strip() and (plain_source != source_text or plain_quote != extracted_text):
+            pattern = r"\s+".join(re.escape(token) for token in plain_quote.split())
+            candidates = list(re.finditer(rf"(?=({pattern}))", plain_source))
+            if len(candidates) == 1:
+                match = candidates[0]
+                start, end = offsets[match.start(1)], offsets[match.end(1) - 1] + 1
+                operations = ("markdown_bold",)
+                if match.group(1) != plain_quote:
+                    operations += ("whitespace",)
+                return SpanMatch(
+                    status="recovered", text=source_text[start:end], start=start, end=end,
+                    candidate_count=1, normalization=operations,
+                )
 
     return SpanMatch(status="unmatched")
         
@@ -191,6 +213,8 @@ class ExtractionValidator:
         self.configs = configs
 
         self.schema = schema
+        execution = configs.get("experiment", {}).get("execution", {})
+        self.remediate = execution.get("validation_version") == 2
 
         Draft202012Validator.check_schema(schema)
 
@@ -291,6 +315,7 @@ class ExtractionValidator:
         match = match_span(
             extracted_text=text,
             source_text=source_text,
+            allow_markdown_bold=self.remediate,
         )
         
         report.spans[path] = {
@@ -307,7 +332,7 @@ class ExtractionValidator:
         if match.status == "recovered":
 
             report.add_warning(
-                code="WHITESPACE_RECOVERED",
+                code="MARKDOWN_RECOVERED" if "markdown_bold" in match.normalization else "WHITESPACE_RECOVERED",
                 path=path,
                 message="Original span recovered.",
             )
@@ -732,6 +757,14 @@ class ExtractionValidator:
 
         if extraction is None:
             return None, report
+
+        if self.remediate:
+            for index in deduplicate_roles(extraction):
+                report.add_warning(
+                    code="DUPLICATE_ROLES_REMOVED",
+                    path=f"nodes[{index}].roles",
+                    message="Repeated identical roles were removed.",
+                )
 
         # Stage 2: Schema validation
         self.validate_schema(

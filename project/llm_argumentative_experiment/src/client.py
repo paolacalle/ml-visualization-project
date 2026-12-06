@@ -6,6 +6,51 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 import hashlib
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ProviderFailure:
+    category: str
+    status_code: int | None
+    retryable: bool = False
+
+
+class AuthenticationFailure(RuntimeError):
+    """Halt the batch when the provider rejects its credentials."""
+
+
+def classify_provider_failure(response: dict, status_code: int | None = None) -> ProviderFailure | None:
+    """Classify HTTP errors and errors embedded in a completion response."""
+    raw = response.get("raw_response") or response
+    choices = raw.get("choices") or []
+    choice = choices[0] if choices else {}
+    error = choice.get("error") or raw.get("error") or {}
+    if not isinstance(error, dict):
+        error = {"message": str(error)}
+    code = error.get("code")
+    if status_code is None and str(code).isdigit():
+        status_code = int(code)
+    message = f"{error.get('message', '')} {error.get('metadata', {})}".casefold()
+    reason = response.get("finish_reason") or choice.get("finish_reason")
+    refusal = response.get("refusal") or (choice.get("message") or {}).get("refusal")
+
+    if status_code == 401:
+        return ProviderFailure("authentication", status_code)
+    if reason == "content_filter" or refusal or any(marker in message for marker in (
+        "inappropriate content", "content policy", "content moderation", "content_filter",
+        "data_inspection", "data inspection",
+    )):
+        return ProviderFailure("moderation", status_code)
+    if reason == "length":
+        return ProviderFailure("truncated", status_code)
+    if status_code == 429:
+        return ProviderFailure("rate_limit", status_code, retryable=True)
+    if status_code == 408 or (status_code is not None and 500 <= status_code <= 599):
+        return ProviderFailure("transient_provider", status_code, retryable=True)
+    if status_code is not None or error or reason == "error":
+        return ProviderFailure("provider_error", status_code)
+    return None
 
 def build_generation_schema(schema: dict) -> dict:
     """
@@ -156,7 +201,8 @@ class ExtractionClient:
 
         raw_response = response.model_dump()
 
-        choice = response.choices[0]
+        choice = response.choices[0] if response.choices else None
+        message = choice.message if choice is not None else None
         
         generation_schema = (
             request["response_format"]
@@ -184,8 +230,9 @@ class ExtractionClient:
             "provider": raw_response.get("provider"),
             "timestamp": timestamp,
             "latency_seconds": latency,
-            "finish_reason": choice.finish_reason,
-            "content": choice.message.content,
+            "finish_reason": choice.finish_reason if choice is not None else None,
+            "content": message.content if message is not None else None,
+            "refusal": getattr(message, "refusal", None),
             "usage": raw_response.get("usage"),
             "raw_response": raw_response,
             "response_format": request["response_format"]["type"],
