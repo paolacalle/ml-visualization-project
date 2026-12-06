@@ -173,6 +173,70 @@ Follow these annotation definitions and rules:
 {format_yaml(annotation_config)}
 """.strip()
 
+def build_feature_instructions(configs: dict) -> str:
+    """Generate semantic feature extraction instructions.
+    
+    Configs:
+    - settings: Establishes the extraction scope
+    - evidence_policy: 	Defines when supporting text is required
+    - value_policy: Distinguishes absence, uncertainty and missing values
+    - feature_types: Defines permitted numerical values
+    - features: Contains definitions, examples, criteria and scoring rubrics
+    """
+
+    config = configs["features"]
+
+    llm_features = {
+        name: feature
+        for name, feature in config["features"].items()
+        if feature["extraction"] == "llm"
+    }
+
+    annotation_config = {
+        "settings": config["settings"],
+        "evidence_policy": config["evidence_policy"],
+        "value_policy": config["value_policy"],
+        "feature_types": config["feature_types"],
+        "features": llm_features,
+    }
+
+    return f"""
+## SEMANTIC ARGUMENTATIVE FEATURE EXTRACTION
+
+Evaluate every specified feature for the opening reply.
+
+Use the original post as context when required by
+the feature definition.
+
+For features that do not require OP context,
+evaluate the reply independently.
+
+Evaluate each feature according to its own definition.
+Do not assume that one feature automatically implies
+the presence of another.
+
+For binary features:
+- 0 indicates absence.
+- 1 indicates presence.
+
+For ordinal features:
+- Assign a score according to the feature-specific rubric.
+- Evaluate the reply as a whole.
+
+For all features:
+- Do not use reply length as a substitute for quality.
+- Do not evaluate factual correctness.
+- Do not evaluate predicted persuasiveness.
+- Provide exact textual evidence when required.
+- Do not confuse absence with uncertainty.
+- Return every specified feature exactly once.
+- Do not compute additional graph-derived features.
+
+Follow these annotation definitions and policies:
+
+{format_yaml(annotation_config)}
+""".strip()
+
 if __name__ == "__main__":
 
     from pathlib import Path
