@@ -1,9 +1,37 @@
 import os
 import time
 from datetime import datetime, timezone
-
+import json
+from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
+import hashlib
+
+def build_generation_schema(schema: dict) -> dict:
+    """
+    Create an API-compatible schema without modifying
+    the original local validation schema.
+    """
+
+    unsupported_keywords = {
+        "$schema",
+        "uniqueItems",
+    }
+
+    def clean(value):
+        if isinstance(value, dict):
+            return {
+                key: clean(item)
+                for key, item in value.items()
+                if key not in unsupported_keywords
+            }
+
+        if isinstance(value, list):
+            return [clean(item) for item in value]
+
+        return value
+
+    return clean(schema)
 
 class ExtractionClient:
 
@@ -30,6 +58,19 @@ class ExtractionClient:
             timeout=180.0,
         )
         
+        
+        # Load the extraction schema from the schemas directory
+        root = Path(__file__).resolve().parent.parent
+
+        schema_path = root / "schemas" / "extraction.json"
+
+        with schema_path.open("r", encoding="utf-8") as f:
+            self.extraction_schema = json.load(f)
+        
+        self.generation_schema = build_generation_schema(
+            self.extraction_schema
+        )
+        
     def build_request(
         self,
         model_name: str,
@@ -50,21 +91,28 @@ class ExtractionClient:
             None,
         )
 
+        reasoning_effort = parameters.pop(
+            "reasoning_effort",
+            None,
+        )
+
         extra_body = {
             "provider": {
                 "allow_fallbacks": defaults["allow_fallbacks"],
+                "require_parameters": True,
             }
         }
-        
-        if "reasoning_effort" in parameters:
-            extra_body["reasoning"] = {
-                "effort": parameters["reasoning_effort"]
-            }
+
+        reasoning = {}
 
         if reasoning_enabled is not None:
-            extra_body["reasoning"] = {
-                "enabled": reasoning_enabled,
-            }
+            reasoning["enabled"] = reasoning_enabled
+
+        if reasoning_effort is not None:
+            reasoning["effort"] = reasoning_effort
+
+        if reasoning:
+            extra_body["reasoning"] = reasoning
 
         return {
             "model": model["model_id"],
@@ -79,9 +127,9 @@ class ExtractionClient:
                 },
             ],
             "max_tokens": defaults["max_tokens"],
-            "response_format": {
-                "type": defaults["response_format"],
-            },
+            "response_format": self.build_response_format(
+                model_name
+            ),
             "extra_body": extra_body,
             **parameters,
         }
@@ -114,6 +162,24 @@ class ExtractionClient:
         raw_response = response.model_dump()
 
         choice = response.choices[0]
+        
+        generation_schema = (
+            request["response_format"]
+            .get("json_schema", {})
+            .get("schema")
+        )
+
+        schema_hash = (
+            hashlib.sha256(
+                json.dumps(
+                    generation_schema,
+                    sort_keys=True,
+                    ensure_ascii=False,
+                ).encode("utf-8")
+            ).hexdigest()
+            if generation_schema is not None
+            else None
+        )
 
         return {
             "model_name": model_name,
@@ -127,4 +193,41 @@ class ExtractionClient:
             "content": choice.message.content,
             "usage": raw_response.get("usage"),
             "raw_response": raw_response,
+            "response_format": request["response_format"]["type"],
+            "generation_schema_hash": schema_hash,
         }
+        
+    def build_response_format(
+        self,
+        model_name: str,
+    ) -> dict:
+
+        defaults = self.config["defaults"]
+        model = self.config["models"][model_name]
+
+        mode = model.get(
+            "response_format",
+            defaults.get("response_format", "json_object")
+        )
+
+        if mode == "json_object":
+            return {
+                "type": "json_object"
+            }
+
+        if mode == "json_schema":
+            return {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "argumentative_extraction",
+                    "strict": defaults.get(
+                        "strict_schema", True
+                    ),
+                    "schema": self.generation_schema,
+                },
+            }
+
+        raise ValueError(
+            f"Unsupported response format: {mode}"
+        )
+        

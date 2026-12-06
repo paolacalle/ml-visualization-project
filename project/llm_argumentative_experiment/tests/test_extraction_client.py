@@ -60,7 +60,7 @@ client = ExtractionClient(configs)
 output_dir = ROOT / "experiments" / "connection_test"
 output_dir.mkdir(parents=True, exist_ok=True)
 
-for model_name in ["qwen", "gpt"]:
+for model_name in ["gpt"]:
 
     print(f"\nTesting {model_name}...")
 
@@ -71,7 +71,7 @@ for model_name in ["qwen", "gpt"]:
             user_prompt,
         )
 
-        output_path = output_dir / f"{model_name}.json"
+        output_path = output_dir / f"{model_name}_V3-improve-reasoning.json"
 
         output_path.write_text(
             json.dumps(
@@ -89,5 +89,14 @@ for model_name in ["qwen", "gpt"]:
         print("Usage:", result["usage"])
         print("Saved to:", output_path)
 
-    except Exception as error:
-        print(f"Extraction failed: {error}")
+    except Exception as e:
+        print(f"Extraction failed: {e}")
+
+        if hasattr(e, "status_code"):
+            print("Status code:", e.status_code)
+
+        if hasattr(e, "body"):
+            print(
+                "Error body:",
+                json.dumps(e.body, indent=2, default=str)
+            )

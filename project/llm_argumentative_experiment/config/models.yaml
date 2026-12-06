@@ -8,6 +8,7 @@ provider:
 defaults:
   max_tokens: 8192
   response_format: json_object
+  strict_schema: true
   allow_fallbacks: false
 
 models:
@@ -15,6 +16,7 @@ models:
     enabled: true
     model_id: qwen/qwen3.7-flash
     family: qwen
+    response_format: json_object
     parameters:
       temperature: 0.3
       reasoning_enabled: false
@@ -23,5 +25,6 @@ models:
     enabled: true
     model_id: openai/gpt-5-nano
     family: gpt
+    response_format: json_schema
     parameters:
-      reasoning_effort: minimal
+      reasoning_effort: low
