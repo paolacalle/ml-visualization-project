@@ -71,65 +71,65 @@ class ExtractionValidator:
             Draft202012Validator(schema)
         )
         
-        def parse_response(
-            self,
-            response: dict,
-            report: ValidationReport,
-        ) -> dict | None:
-            
-            """Validate and parse the raw response from the LLM extraction model"""
+    def parse_response(
+        self,
+        response: dict,
+        report: ValidationReport,
+    ) -> dict | None:
+        
+        """Validate and parse the raw response from the LLM extraction model"""
 
-            finish_reason = response.get("finish_reason")
+        finish_reason = response.get("finish_reason")
 
-            if finish_reason != "stop":
+        if finish_reason != "stop":
 
-                report.add_error(
-                    code="INCOMPLETE_RESPONSE",
-                    path="finish_reason",
-                    message=(
-                        f"Unexpected finish reason: "
-                        f"{finish_reason}"
-                    ),
-                )
+            report.add_error(
+                code="INCOMPLETE_RESPONSE",
+                path="finish_reason",
+                message=(
+                    f"Unexpected finish reason: "
+                    f"{finish_reason}"
+                ),
+            )
 
-                return None
+            return None
 
-            content = response.get("content")
+        content = response.get("content")
 
-            if not isinstance(content, str) or not content.strip():
+        if not isinstance(content, str) or not content.strip():
 
-                report.add_error(
-                    code="EMPTY_RESPONSE",
-                    path="content",
-                    message="Response content is missing or empty.",
-                )
+            report.add_error(
+                code="EMPTY_RESPONSE",
+                path="content",
+                message="Response content is missing or empty.",
+            )
 
-                return None
+            return None
 
-            try:
-                parsed = json.loads(content)
+        try:
+            parsed = json.loads(content)
 
-            except json.JSONDecodeError as e:
+        except json.JSONDecodeError as e:
 
-                report.add_error(
-                    code="INVALID_JSON",
-                    path="content",
-                    message=str(e),
-                )
+            report.add_error(
+                code="INVALID_JSON",
+                path="content",
+                message=str(e),
+            )
 
-                return None
+            return None
 
-            if not isinstance(parsed, dict):
+        if not isinstance(parsed, dict):
 
-                report.add_error(
-                    code="INVALID_ROOT_TYPE",
-                    path="content",
-                    message="Expected a JSON object.",
-                )
+            report.add_error(
+                code="INVALID_ROOT_TYPE",
+                path="content",
+                message="Expected a JSON object.",
+            )
 
-                return None
+            return None
 
-            return parsed
+        return parsed
         
     def validate_schema(
         self,
@@ -152,3 +152,32 @@ class ExtractionValidator:
                 path=path,
                 message=error.message,
             )        
+            
+    def validate(
+        self,
+        response: dict,
+        op_text: str,
+        reply_text: str,
+    ) -> tuple[dict | None, ValidationReport]:
+        
+        """Validate the LLM response and return the parsed extraction and a validation report"""
+
+        report = ValidationReport()
+
+        extraction = self.parse_response(
+            response,
+            report,
+        )
+
+        if extraction is None:
+            return None, report
+
+        self.validate_schema(
+            extraction,
+            report,
+        )
+
+        if not report.is_valid:
+            return None, report
+
+        return extraction, report
