@@ -110,6 +110,34 @@ def format_yaml(data: dict) -> str:
         
     ).strip()
     
+def inference_definitions(definitions: dict) -> dict:
+    """Omit research limitations, preserving annotation criteria and examples."""
+    return {
+        name: {key: value for key, value in definition.items()
+               if key != "limitations"}
+        for name, definition in definitions.items()
+    }
+
+
+def build_taxonomy_instructions(configs: dict) -> str:
+    """Keep the three annotation vocabularies explicitly separate."""
+    roles = ", ".join(configs["components"]["components"])
+    relationships = ", ".join(configs["relationships"]["relationships"])
+    return f"""
+## STRICT TAXONOMY SEPARATION
+
+- nodes[].roles: ONLY these component roles: {roles}.
+- edges[].type: ONLY these relationship types: {relationships}.
+- features: ONLY the specified semantic feature names.
+- Never use relationship types or semantic feature names as node roles.
+- A passage may exhibit a semantic feature without qualifying as a node.
+- Do not force every passage into a component role.
+- nodes[].source and features.*.evidence[].source must be "op" or "reply".
+- edges[].source and edges[].target must be existing local node IDs.
+- Never use node IDs as evidence source values.
+""".strip()
+
+
 def build_component_instructions(configs: dict) -> str:
     """Generate argumentative component instructions.
     
@@ -123,7 +151,7 @@ def build_component_instructions(configs: dict) -> str:
     # used for the system prompt
     annotation_config = {
         "rules": config["rules"],
-        "components": config["components"],
+        "components": inference_definitions(config["components"]),
     }
 
     return f"""
@@ -142,6 +170,10 @@ Assign each component a unique local identifier.
 
 Each component must contain an exact text span
 and at least one permitted component role.
+Segment by distinct argumentative propositions rather than sentence boundaries.
+Separate claims from their supporting reasons when they express distinct
+propositions. Preserve qualifiers and negations. Do not invent missing text.
+If one span satisfies multiple roles, use one node with those roles.
 
 Follow these annotation definitions and rules:
 
@@ -159,7 +191,7 @@ def build_relationship_instructions(configs: dict) -> str:
 
     annotation_config = {
         "rules": config["rules"],
-        "relationships": config["relationships"],
+        "relationships": inference_definitions(config["relationships"]),
     }
 
     return f"""
@@ -179,6 +211,11 @@ that function is directed.
 
 Do not force relationships between components.
 Disconnected components are permitted.
+Shared subject matter alone does not establish a relationship.
+Check that the source performs the specified function toward the target,
+not the reverse. Acknowledgment of a concern alone is not concession.
+Do not create self-loops or duplicate edges. Use references only when
+no more specific relationship describes that engagement.
 
 Mark inferred relationships explicitly using
 the inferred field.
@@ -212,7 +249,7 @@ def build_feature_instructions(configs: dict) -> str:
         "evidence_policy": config["evidence_policy"],
         "value_policy": config["value_policy"],
         "feature_types": config["feature_types"],
-        "features": llm_features,
+        "features": inference_definitions(llm_features),
     }
 
     return f"""
@@ -242,7 +279,9 @@ For all features:
 - Do not use reply length as a substitute for quality.
 - Do not evaluate factual correctness.
 - Do not evaluate predicted persuasiveness.
-- Provide exact textual evidence when required.
+- Provide exact textual evidence when required, independently of graph nodes.
+- Copy each evidence span directly from the original input, not a summary.
+- Use separate evidence objects for noncontiguous passages.
 - Do not confuse absence with uncertainty.
 - Return every specified feature exactly once.
 - Do not compute additional graph-derived features.
@@ -336,6 +375,11 @@ the evidence policy.
 Empty node and edge arrays are permitted when no
 applicable components or relationships are identified.
 
+Every node and evidence text must be an exact contiguous substring of
+its declared input source after JSON decoding. Preserve capitalization,
+punctuation, spaces and newline characters. Do not normalize whitespace,
+paraphrase, concatenate disjoint spans or insert ellipses.
+
 Do not include Markdown code fences, explanations,
 additional properties, or text outside the JSON object.
 
@@ -346,6 +390,10 @@ Valid zero values may have empty evidence arrays.
 Uncertain and not_applicable values must be null.
 
 
+
+Before returning JSON, check all node roles, edge types, unique node IDs,
+edge endpoints, source labels, exact spans, feature values and statuses.
+Do not add unsupported labels to satisfy the output structure.
 
 The features object must contain exactly these keys:
 
@@ -365,6 +413,7 @@ def build_system_prompt(configs: dict) -> str:
 
     sections = [
         build_task_instructions(),
+        build_taxonomy_instructions(configs),
         build_component_instructions(configs),
         build_relationship_instructions(configs),
         build_feature_instructions(configs),
@@ -386,7 +435,7 @@ if __name__ == "__main__":
 
     system_prompt = build_system_prompt(configs)
 
-    output_path = root / "prompts" / "system_v1.txt"
+    output_path = root / "prompts" / "system_v2.txt"
     output_path.parent.mkdir(
         parents=True,
         exist_ok=True,
