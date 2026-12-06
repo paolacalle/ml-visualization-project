@@ -237,6 +237,125 @@ Follow these annotation definitions and policies:
 {format_yaml(annotation_config)}
 """.strip()
 
+def build_output_instructions(configs: dict) -> str:
+    """Specify the expected JSON response structure."""
+
+    feature_names = [
+        name
+        for name, feature
+        in configs["features"]["features"].items()
+        if feature["extraction"] == "llm"
+    ]
+
+    feature_list = "\n".join(
+        f"- {name}" for name in feature_names
+    )
+
+    return """
+## OUTPUT FORMAT
+
+Return exactly one valid JSON object containing
+three top-level properties:
+
+1. nodes
+2. edges
+3. features
+
+### Nodes
+
+An array of objects with the following properties:
+
+{
+    "local_id": "R1",
+    "source": "reply",
+    "text": "Exact text from the input.",
+    "roles": ["claim", "premise"]
+}
+
+### Edges
+
+An array of objects with the following properties:
+
+{
+    "source": "R1",
+    "target": "O1",
+    "type": "attacks",
+    "inferred": true
+}
+
+### Features
+
+An object keyed by feature name.
+
+Each feature must have the following structure:
+
+{
+    "value": 1,
+    "status": "valid",
+    "evidence": [
+        {
+            "source": "reply",
+            "text": "Exact supporting text."
+        }
+    ]
+}
+
+Allowed statuses:
+
+- valid: The feature has a permitted numerical value.
+- uncertain: The feature value must be null.
+- not_applicable: The feature value must be null.
+
+Do not return the status "invalid".
+That status is assigned by the validation pipeline.
+
+A valid zero value represents feature absence or
+the lowest ordinal rubric score.
+
+Positive feature values require evidence from the reply.
+OP evidence may provide additional context.
+
+Empty evidence arrays are permitted according to
+the evidence policy.
+
+Empty node and edge arrays are permitted when no
+applicable components or relationships are identified.
+
+Do not include Markdown code fences, explanations,
+additional properties, or text outside the JSON object.
+
+The global evidence policy takes precedence over
+individual evidence_required flags.
+
+Valid zero values may have empty evidence arrays.
+Uncertain and not_applicable values must be null.
+
+The features object must contain exactly these keys:
+
+""".strip() + "\n\n" + feature_list
+
+def build_system_prompt(configs: dict) -> str:
+    """Build the complete argumentative extraction prompt.
+    
+    It includes:
+    1. Task instructions - general rules for the annotation task
+    2. Component instructions - definitions and rules for extracting components
+    3. Relationship instructions - definitions and rules for extracting relationships
+    4. Feature instructions - definitions and rules for extracting semantic features
+    5. Output instructions - expected JSON response structure
+    
+    """
+
+    sections = [
+        build_task_instructions(),
+        build_component_instructions(configs),
+        build_relationship_instructions(configs),
+        build_feature_instructions(configs),
+        build_output_instructions(configs),
+    ]
+
+    return "\n\n".join(sections)
+
 if __name__ == "__main__":
 
     from pathlib import Path
@@ -248,6 +367,21 @@ if __name__ == "__main__":
     configs = load_configs(root / "config")
     validate_configs(configs)
 
-    print(build_component_instructions(configs))
-    print("\n" + "=" * 80 + "\n")
-    print(build_relationship_instructions(configs))
+    system_prompt = build_system_prompt(configs)
+
+    output_path = root / "prompts" / "system_v1.txt"
+    output_path.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    output_path.write_text(
+        system_prompt,
+        encoding="utf-8",
+    )
+
+    print("System prompt generated successfully.")
+    print(f"Characters: {len(system_prompt):,}")
+    print(f"Words: {len(system_prompt.split()):,}")
+    print(f"Prompt hash: {prompt_hash(system_prompt)}")
+    print(f"Saved to: {output_path}")
