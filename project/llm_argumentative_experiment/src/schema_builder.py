@@ -47,8 +47,8 @@ def build_node_schema(configs: dict) -> dict:
     - roles: An array of roles assigned to the node, which must be valid according to the components.yaml configuration.
     
     Note: The 'O' prefix indicates an original post, while the 'R' prefix indicates a reply.
-    The index of the node is determined by the level of the node in the argumentative structure,
-    with the first node being index 1.
+    Local IDs uniquely identify components within a single extraction response.
+    The numeric suffix does not encode graph depth, argumentative importance, or cross-run identity.
     
     Example of a valid node:
     {
@@ -232,3 +232,61 @@ def build_features_schema(configs: dict) -> dict:
     }
 
     return object_schema(properties)
+
+def build_schema(configs: dict) -> dict:
+    """Builds the complete JSON schema for the argumentative experiment 
+    based on the features.yaml configuration file."""
+
+    schema = object_schema({
+        "nodes": {
+            "type": "array",
+            "items": build_node_schema(configs),
+        },
+        "edges": {
+            "type": "array",
+            "items": build_edge_schema(configs),
+        },
+        "features": build_features_schema(configs),
+    })
+
+    # the json rules we followed :)
+    schema["$schema"] = (
+        "https://json-schema.org/draft/2020-12/schema"
+    )
+
+    return schema
+
+if __name__ == "__main__":
+
+    import json
+    from pathlib import Path
+    from jsonschema import Draft202012Validator
+
+    from config_loader import load_configs
+    from config_validator import validate_configs
+
+    root = Path(__file__).resolve().parent.parent
+
+    configs = load_configs(root / "config")
+    validate_configs(configs)
+
+    schema = build_schema(configs)
+
+    # verify that the generated schema is valid according to the JSON Schema 
+    # Draft 2020-12 specification
+    Draft202012Validator.check_schema(schema)
+
+    output_path = root / "schemas" / "extraction.json"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with output_path.open("w", encoding="utf-8") as file:
+        json.dump(schema, file, indent=2)
+
+    print("JSON schema validation passed.")
+
+    print(
+        "LLM features:",
+        len(schema["properties"]["features"]["properties"])
+    )
+
+    print(f"Schema saved to: {output_path}")

@@ -25,7 +25,7 @@ def validate_features(configs: dict) -> None:
     
     Each feature must have
     - a valid type (binary, count, ordinal)
-    - a valid extraction method (text, graph)
+    - a valid extraction method (llm, graph)
     - a non-empty definition
     """
     config = configs["features"]
