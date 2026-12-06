@@ -37,7 +37,7 @@ def within_model(replies, arrays, features):
     """Summarize all unordered run pairs, pooled and by reply."""
     pooled, prevalence, per_reply = [], [], []
     for model, values in arrays.items():
-        first, second = zip(*combinations(range(values.shape[1]), 2))
+        first, second = np.triu_indices(values.shape[1], k=1)
         for index, (name, definition) in enumerate(features.items()):
             kind = definition["type"]
             feature = values[:, :, index]

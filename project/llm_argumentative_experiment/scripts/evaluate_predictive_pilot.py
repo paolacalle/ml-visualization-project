@@ -114,11 +114,17 @@ def metric_values(outcome, probabilities, weights):
     accuracy = weights @ ((p >= 0.5) == y).T / total
     log_loss = -(weights @ (y * np.log(clip) + (1 - y) * np.log1p(-clip)).T) / total
     brier = weights @ ((p - y) ** 2).T / total
-    pos, neg = weights[:, y == 1], weights[:, y == 0]
-    credit = p[:, y == 1, None] - p[:, None, y == 0]
-    credit = (credit > 0) + 0.5 * (credit == 0)
-    auc = (np.einsum("dp,mpn,dn->dm", pos, credit, neg, optimize=True)
-           / (pos.sum(axis=1) * neg.sum(axis=1))[:, None])
+    auc = np.empty((len(weights), len(p)))
+    for index, scores in enumerate(p):
+        order = np.argsort(scores, kind="stable")
+        sorted_scores = scores[order]
+        starts = np.r_[0, np.flatnonzero(sorted_scores[1:] != sorted_scores[:-1]) + 1]
+        # Every positive earns half credit against negatives with the same score.
+        ordered_weights = weights[:, order]
+        positives = np.add.reduceat(ordered_weights * (y[order] == 1), starts, axis=1)
+        negatives = np.add.reduceat(ordered_weights * (y[order] == 0), starts, axis=1)
+        credit = (positives * (np.cumsum(negatives, axis=1) - 0.5 * negatives)).sum(axis=1)
+        auc[:, index] = credit / (positives.sum(axis=1) * negatives.sum(axis=1))
     return np.stack((accuracy, auc, log_loss, brier), axis=-1)
 
 
