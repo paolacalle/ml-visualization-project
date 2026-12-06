@@ -1,0 +1,105 @@
+{
+  "model_name": "gpt",
+  "requested_model": "openai/gpt-5-nano",
+  "returned_model": "openai/gpt-5-nano",
+  "response_id": "gen-1796527671-Hzff8sLgAoc4BYFrVmGw",
+  "provider": "OpenAI",
+  "timestamp": "2026-12-06T03:27:51.190116+00:00",
+  "latency_seconds": 7.048980125000526,
+  "finish_reason": "stop",
+  "content": "{\n  \"nodes\": [\n    {\n      \"local_id\": \"O1\",\n      \"source\": \"op\",\n      \"text\": \"College education should not be free because itwould increase government spending and place anunfair burden on taxpayers.\",\n      \"roles\": [\"claim\", \"premise\"]\n    },\n    {\n      \"local_id\": \"R1\",\n      \"source\": \"reply\",\n      \"text\": \"I understand your concern about the financialburden on taxpayers.\",\n      \"roles\": [\"premise\", \"evidence\"]\n    },\n    {\n      \"local_id\": \"R2\",\n      \"source\": \"reply\",\n      \"text\": \"However, reducing student debt could increaseconsumer spending and economic growth.\",\n      \"roles\": [\"premise\"]\n    },\n    {\n      \"local_id\": \"R3\",\n      \"source\": \"reply\",\n      \"text\": \"My sister was unable to attend college because she could not afford tuition.\",\n      \"roles\": [\"evidence\"]\n    },\n    {\n      \"local_id\": \"R4\",\n      \"source\": \"reply\",\n      \"text\": \"Rather than viewing education solely as a government expense, consider it a long-terminvestment in human capital.\",\n      \"roles\": [\"conclusion\", \"premise\"]\n    }\n  ],\n  \"edges\": [\n    {\n      \"source\": \"R2\",\n      \"target\": \"O1\",\n      \"type\": \"supports\",\n      \"inferred\": true\n      },\n    {\n      \"source\": \"R4\",\n      \"target\": \"R2\",\n      \"type\": \"supports\",\n      \"inferred\": true\n      },\n    {\n      \"source\": \"R3\",\n      \"target\": \"R4\",\n      \"type\": \"evidence\",\n      \"inferred\": true\n      }\n  ],\n  \"features\": {\n    \"contradiction_identification\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"anticipated_objection\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"alternative_explanation\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"causal_reasoning\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"counterexample\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"assumption_challenge\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"reasoning_development\": {\n      \"value\": 1,\n      \"status\": \"valid\",\n      \"evidence\": [\n        {\n          \"source\": \"reply\",\n          \"text\": \"However, reducing student debt could increase consumer spending and economic growth.\"\n        }\n      ]\n    },\n    \"empirical_evidence\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"statistical_evidence\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"personal_anecdote\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"analogy\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"hypothetical_example\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"common_ground\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"perspective_acknowledgment\": {\n      \"value\": 1,\n      \"status\": \"valid\",\n      \"evidence\": [\n        {\n          \"source\": \"reply\",\n          \"text\": \"I understand your concern about the financial burden on taxpayers.\"\n        }\n      ]\n    },\n    \"qualified_disagreement\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"emotional_appeal\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"reframing\": {\n      \"value\": 1,\n      \"status\": \"valid\",\n      \"evidence\": [\n        {\n          \"source\": \"reply\",\n          \"text\": \"Rather than viewing education solely as a government expense, consider it a long-term investment in human capital.\"\n        }\n      ]\n    },\n    \"op_relevance\": {\n      \"value\": 2,\n      \"status\": \"valid\",\n      \"evidence\": [\n        {\n          \"source\": \"reply\",\n          \"text\": \"However, reducing student debt could increase consumer spending and economic growth.\"\n        }\n      ]\n    },\n    \"evidence_integration\": {\n      \"value\": 1,\n      \"status\": \"valid\",\n      \"evidence\": [\n        {\n          \"source\": \"reply\",\n          \"text\": \"However, reducing student debt could increase consumer spending and economic growth.\"\n        }\n      ]\n    }\n  }\n}",
+  "usage": {
+    "completion_tokens": 1123,
+    "prompt_tokens": 10078,
+    "total_tokens": 11201,
+    "completion_tokens_details": {
+      "accepted_prediction_tokens": null,
+      "audio_tokens": 0,
+      "reasoning_tokens": 0,
+      "rejected_prediction_tokens": null,
+      "text_tokens": null,
+      "image_tokens": 0
+    },
+    "prompt_tokens_details": {
+      "audio_tokens": 0,
+      "cache_write_tokens": 0,
+      "cached_tokens": 9984,
+      "image_tokens": null,
+      "text_tokens": null,
+      "video_tokens": 0
+    },
+    "cost": 0.00050382,
+    "is_byok": false,
+    "cost_details": {
+      "upstream_inference_cost": 0.00050382,
+      "upstream_inference_prompt_cost": 5.462e-05,
+      "upstream_inference_completions_cost": 0.0004492
+    }
+  },
+  "raw_response": {
+    "id": "gen-1796527671-Hzff8sLgAoc4BYFrVmGw",
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"nodes\": [\n    {\n      \"local_id\": \"O1\",\n      \"source\": \"op\",\n      \"text\": \"College education should not be free because itwould increase government spending and place anunfair burden on taxpayers.\",\n      \"roles\": [\"claim\", \"premise\"]\n    },\n    {\n      \"local_id\": \"R1\",\n      \"source\": \"reply\",\n      \"text\": \"I understand your concern about the financialburden on taxpayers.\",\n      \"roles\": [\"premise\", \"evidence\"]\n    },\n    {\n      \"local_id\": \"R2\",\n      \"source\": \"reply\",\n      \"text\": \"However, reducing student debt could increaseconsumer spending and economic growth.\",\n      \"roles\": [\"premise\"]\n    },\n    {\n      \"local_id\": \"R3\",\n      \"source\": \"reply\",\n      \"text\": \"My sister was unable to attend college because she could not afford tuition.\",\n      \"roles\": [\"evidence\"]\n    },\n    {\n      \"local_id\": \"R4\",\n      \"source\": \"reply\",\n      \"text\": \"Rather than viewing education solely as a government expense, consider it a long-terminvestment in human capital.\",\n      \"roles\": [\"conclusion\", \"premise\"]\n    }\n  ],\n  \"edges\": [\n    {\n      \"source\": \"R2\",\n      \"target\": \"O1\",\n      \"type\": \"supports\",\n      \"inferred\": true\n      },\n    {\n      \"source\": \"R4\",\n      \"target\": \"R2\",\n      \"type\": \"supports\",\n      \"inferred\": true\n      },\n    {\n      \"source\": \"R3\",\n      \"target\": \"R4\",\n      \"type\": \"evidence\",\n      \"inferred\": true\n      }\n  ],\n  \"features\": {\n    \"contradiction_identification\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"anticipated_objection\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"alternative_explanation\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"causal_reasoning\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"counterexample\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"assumption_challenge\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"reasoning_development\": {\n      \"value\": 1,\n      \"status\": \"valid\",\n      \"evidence\": [\n        {\n          \"source\": \"reply\",\n          \"text\": \"However, reducing student debt could increase consumer spending and economic growth.\"\n        }\n      ]\n    },\n    \"empirical_evidence\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"statistical_evidence\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"personal_anecdote\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"analogy\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"hypothetical_example\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"common_ground\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"perspective_acknowledgment\": {\n      \"value\": 1,\n      \"status\": \"valid\",\n      \"evidence\": [\n        {\n          \"source\": \"reply\",\n          \"text\": \"I understand your concern about the financial burden on taxpayers.\"\n        }\n      ]\n    },\n    \"qualified_disagreement\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"emotional_appeal\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"reframing\": {\n      \"value\": 1,\n      \"status\": \"valid\",\n      \"evidence\": [\n        {\n          \"source\": \"reply\",\n          \"text\": \"Rather than viewing education solely as a government expense, consider it a long-term investment in human capital.\"\n        }\n      ]\n    },\n    \"op_relevance\": {\n      \"value\": 2,\n      \"status\": \"valid\",\n      \"evidence\": [\n        {\n          \"source\": \"reply\",\n          \"text\": \"However, reducing student debt could increase consumer spending and economic growth.\"\n        }\n      ]\n    },\n    \"evidence_integration\": {\n      \"value\": 1,\n      \"status\": \"valid\",\n      \"evidence\": [\n        {\n          \"source\": \"reply\",\n          \"text\": \"However, reducing student debt could increase consumer spending and economic growth.\"\n        }\n      ]\n    }\n  }\n}",
+          "refusal": null,
+          "role": "assistant",
+          "annotations": null,
+          "audio": null,
+          "function_call": null,
+          "tool_calls": null,
+          "reasoning": null,
+          "reasoning_details": [
+            {
+              "type": "reasoning.encrypted",
+              "data": "gAAAAABrFNY3PusGVHTXLq8pBrD6mWQuZ_RRBnAVBuAWdwXcI4CnFk1VaV4SpR8NCmvzs1wsgG1qTV83GImmO9T_aJ0biLe3f0GtWEjNYe4eelkZSYEr7rnXLRRSY1tQE9G9HLPgM-pkUx_63UQnpib74ZPwZzKRAX5LfGAh9rXOqVFAuPfG8J2P2MMZO8QGAfUjyfelLh3wgDnVmJrYMvpNvIRsR_fbRzcOdswMKCGdDIGlb8kDjFuJ41B7Cu6kqDLZS14-GzmaNbIITwG2VC9wOWZ5Wmk4u4kWey95Jt-JH9Aqp3kJFdg1nHbSFGAIBqad-s9cBmoa8ZFScmrBxXJt4ilEERBj14uon6m4FXinYqJquPn8ZfbEHtfBBOoB8U2zPx5t1OgIKDMNu1WEapuxPz7LB_WS4ZJwZ7DdLQdvz3I2x4vuqJmTbgGDf3b-pd-QdgLEYt2V9ZeTni1eC0PAnzy3MSmWZ6gKP6v5smBO1sS7kg48-HlcVC4eh3lYmN0GjVdpeJzWddTruu1WieoLcM276NfcVFw8mB8pRMkkYMIzK-AvF0-xpK_Q5Rbo6U1oeOHURJ1vrXBytnorYIHEPY3hiIEbKeUMKi2sSvHynxAFsAz0IiSN2KpB2h0ylTXDGpvHSDikvsNjhQcXopM9iLm-bx-cLg4NorDe6z_ggR38s5iUAG5kMQTtMlKe6wzQCuzeGq7sYzrISgyvsFCKBvom6b54CXtk1w8QWBBfmr8pxWSyNDoyMHPw291QGpbEd1Rzy2H5TDAFiRukmvHN1Scjk1c5IaY3Dft03o5AMa50vnIt1UEtIlh172uAgyfksJ82c6lS4U0k-Y-wpAi6ghPZYCPtn9CWZA68tRFXHUHU_Z2owSVxXK9eLcy1v4WKQMeaMZSSDMC1Hm2kthr8qW1bg93d7sDbBYm-KF2cECYfmWIjGfR5qnn8rmotF2XTyZ8iZsHpwGiOR50g-5ba2J1INOAM-UsBtYb3adWWBHhr5W4L8EXC8lMDkkrILN7FOi-P5TlYryZh-Nvj_9kJVLUJ_PKAeLao76eKj3ywLhWHd4hlg4Sz_FqS-irSAwm7meQP-_albmoAyN8JwTOsuY3k6OkNwpr1zmAXIOTpl39teZCv26GHeyv4YkQtcP99A389SjT6tIkoOJ2HoHtNcvkF8TSoTPlvTO_pz71emVdGTxn9DtMyBUE6cRMdoPlSPX0Thszq1PHtwAlftePVKVRkM67NChZ2QkOQn9kCU7TXPrqJxti0Hzdm3zBng-u5kajSHVrw4Llu_RQLsgqv40fzsQdUDfkq8Gblr-AwZm-_E212NaJFYccjql3Z7gPuhjuByWZtzXwdjCL0QP4WIVhO1db4KCxUBQSkF-3yUgFwDAKdfAMQbATB64ru5fJVGR-6yOoMVlggZcWW95gSymMyqbFtgAfUPKzd-8u3C6CzL1y07DoKJcyQbhg5zNnYncbxUSNwT1x7w0isEN27NEWkzzYZ3UbiDxKgxuCbLhaII2ANX3KG4GjpPeLJoeSh3Ff3R_wOi5T8qLC-zVrd2xqLssUbQ6LW-lBkTzEKykRbhi9bcLOdQjzEDKobkUVp8bAuB6zQ_xMkIdC191nA7doW-dS1cTt2GtODPTgN4y-C_pET-CXscA6PxwERfHLdJZHmBHvRU3G0CnpyhnOBocvN8EbXt8TQqPrM8of06nqKWMldMFCuIFAABlTo_zIqX7JTvsokE1iVf9iWdGXuwB98lbQJnmzheQoOtnVxbLzyjIK3jmkdbkpa5gfs-2HbUNiPXbiWjAwSx6FMb59bE3WMxeY0dlmJx05rPLJH98jPOXkYdTuShn_UQUCk1aLJOKwKj3z8Wy53POmxFrWZZ3e6X-ay3uYAld_VAJg46Chx1hpHxiO3fkBnGqcNHxkA3FGwWt2rtske6EryF5smeMviUhqovhNCruPTHmSz1EJiVOp8HkCO113HDFbawF1Q83q8c5Crt-4E1h2cCbkQsM-hVaRT5s4gh_xcWNCCmCbb8k0IAto=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ",
+              "format": "openai-responses-v1",
+              "id": "rs_01bda9fcac65485c016b14d637ac1487d196fb942ce98fa2eb",
+              "index": 0
+            }
+          ]
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796527671,
+    "model": "openai/gpt-5-nano",
+    "object": "chat.completion",
+    "metadata": null,
+    "moderation": null,
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1123,
+      "prompt_tokens": 10078,
+      "total_tokens": 11201,
+      "completion_tokens_details": {
+        "accepted_prediction_tokens": null,
+        "audio_tokens": 0,
+        "reasoning_tokens": 0,
+        "rejected_prediction_tokens": null,
+        "text_tokens": null,
+        "image_tokens": 0
+      },
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 9984,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": 0
+      },
+      "cost": 0.00050382,
+      "is_byok": false,
+      "cost_details": {
+        "upstream_inference_cost": 0.00050382,
+        "upstream_inference_prompt_cost": 5.462e-05,
+        "upstream_inference_completions_cost": 0.0004492
+      }
+    },
+    "provider": "OpenAI"
+  }
+}

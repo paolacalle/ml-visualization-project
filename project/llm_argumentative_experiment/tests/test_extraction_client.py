@@ -47,12 +47,20 @@ user_prompt = build_user_prompt(
     reply_text,
 )
 
+print("System prompt length:", len(system_prompt))
+print("User prompt:", repr(user_prompt))
+
+parsed_input = json.loads(user_prompt)
+
+assert parsed_input["op"].strip()
+assert parsed_input["reply"].strip()
+
 client = ExtractionClient(configs)
 
 output_dir = ROOT / "experiments" / "connection_test"
 output_dir.mkdir(parents=True, exist_ok=True)
 
-for model_name in ["gpt"]:
+for model_name in ["qwen", "gpt"]:
 
     print(f"\nTesting {model_name}...")
 

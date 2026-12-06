@@ -1,0 +1,105 @@
+{
+  "model_name": "gpt",
+  "requested_model": "openai/gpt-5-nano",
+  "returned_model": "openai/gpt-5-nano",
+  "response_id": "gen-1796527417-pkY50uBJ0ZmFLmnJXPwN",
+  "provider": "OpenAI",
+  "timestamp": "2026-12-06T03:23:37.298582+00:00",
+  "latency_seconds": 4.842322125001374,
+  "finish_reason": "stop",
+  "content": "{\n  \"nodes\": [\n    {\n      \"local_id\": \"O1\",\n      \"source\": \"op\",\n      \"text\": \"College education should not be free because itwould increase government spending and place anunfair burden on taxpayers.\",\n      \"roles\": [\"claim\", \"premise\"]\n    },\n    {\n      \"local_id\": \"O2\",\n      \"source\": \"op\",\n      \"text\": \"\",\n      \"roles\": []\n    }\n  ],\n  \"edges\": [\n    {\n      \"source\": \"O1\",\n      \"target\": \"O1\",\n      \"type\": \"references\",\n      \"inferred\": true\n    }\n  ],\n  \"features\": {\n    \"contradiction_identification\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"anticipated_objection\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"alternative_explanation\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"causal_reasoning\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"counterexample\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"assumption_challenge\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"reasoning_development\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"empirical_evidence\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"statistical_evidence\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"personal_anecdote\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"analogy\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"hypothetical_example\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"common_ground\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"perspective_acknowledgment\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"qualified_disagreement\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"emotional_appeal\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"reframing\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"op_relevance\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"evidence_integration\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    }\n  }\n}",
+  "usage": {
+    "completion_tokens": 725,
+    "prompt_tokens": 10078,
+    "total_tokens": 10803,
+    "completion_tokens_details": {
+      "accepted_prediction_tokens": null,
+      "audio_tokens": 0,
+      "reasoning_tokens": 0,
+      "rejected_prediction_tokens": null,
+      "text_tokens": null,
+      "image_tokens": 0
+    },
+    "prompt_tokens_details": {
+      "audio_tokens": 0,
+      "cache_write_tokens": 0,
+      "cached_tokens": 0,
+      "image_tokens": null,
+      "text_tokens": null,
+      "video_tokens": 0
+    },
+    "cost": 0.0007939,
+    "is_byok": false,
+    "cost_details": {
+      "upstream_inference_cost": 0.0007939,
+      "upstream_inference_prompt_cost": 0.0005039,
+      "upstream_inference_completions_cost": 0.00029
+    }
+  },
+  "raw_response": {
+    "id": "gen-1796527417-pkY50uBJ0ZmFLmnJXPwN",
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"nodes\": [\n    {\n      \"local_id\": \"O1\",\n      \"source\": \"op\",\n      \"text\": \"College education should not be free because itwould increase government spending and place anunfair burden on taxpayers.\",\n      \"roles\": [\"claim\", \"premise\"]\n    },\n    {\n      \"local_id\": \"O2\",\n      \"source\": \"op\",\n      \"text\": \"\",\n      \"roles\": []\n    }\n  ],\n  \"edges\": [\n    {\n      \"source\": \"O1\",\n      \"target\": \"O1\",\n      \"type\": \"references\",\n      \"inferred\": true\n    }\n  ],\n  \"features\": {\n    \"contradiction_identification\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"anticipated_objection\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"alternative_explanation\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"causal_reasoning\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"counterexample\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"assumption_challenge\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"reasoning_development\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"empirical_evidence\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"statistical_evidence\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"personal_anecdote\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"analogy\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"hypothetical_example\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"common_ground\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"perspective_acknowledgment\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"qualified_disagreement\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"emotional_appeal\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"reframing\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"op_relevance\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    },\n    \"evidence_integration\": {\n      \"value\": 0,\n      \"status\": \"valid\",\n      \"evidence\": []\n    }\n  }\n}",
+          "refusal": null,
+          "role": "assistant",
+          "annotations": null,
+          "audio": null,
+          "function_call": null,
+          "tool_calls": null,
+          "reasoning": null,
+          "reasoning_details": [
+            {
+              "type": "reasoning.encrypted",
+              "data": "gAAAAABrFNU68hxxx8NJHGOSrmgEdveUSmdfwHIlvfPRwEoL2SqHWEvWWHe5juajEP4dJykr66ocRYz2Si1a9G9eOSwJMXaKFkkzbJE_2eMf4GlGp0dLR8lOxpfZy7GPODKn1D9Fdo7BrsxRjHwwNBrNpDPY54y-qVJZtx9G7KsoGEYQ9U3goEPUsj4C9dQh2OasW9Mwkajrf1fS1p37oqZqfkJofpnoOVbLymm7_qExRrSqbB_yR2kts_ny6J0sh_qE3T7xQf7OkODodHEKZYTfDp31Y9hTV0vsrlF-bga4d13ODqKRJhR0AZO3I19PB--YFLZilswsP4TbkTXZ1xCqu5pulxWbHSqYAFHouJikUmqzSNdz4hpe5RJgfaq83LzTgZR4_sHtpXWAjEPa7GOV8GCefDrYWkR3Gj1neLemalnZqjtd7mWBW1LqGQOy3xgAVBI7PdTRB73cTLUUNnl6W4Q6grSIGhbSVdNsd5dY-lXbD_543TNlNtkuYdPIxpuwy11FKdelQJ8VihlOiQHb2b6cQO_Ma54OW9VUBcsU_oC4qBCeliqI25ZKfs2pg-YAYTOQ2NQHhO1GD8lctZ5QKdNssMVyt7YOgiAZ-QmXxSMza7rgq38RD5m2z-1mQ2DjZhbq5ut0cg_EzZ5X62okSskSKpskJ2xj1vIR-Nz-hiDPmy_7_74R_mbk7OapQOfvhhK8wjJW3zf9E3jz2NwXAxqQ3h_E8fBM0fPj2jzBeKiLAvYZuthle5u_KWv9zkVqT6HPbpU6CJELooCp0y87m4dFZP_RrDb8tTdPy_7SaNESCrDgu9D_C9qyH59fARzpPhX6pjBqM1nNoee6QUdUx435gFzvqdLfRbrlWYA7KlMjKj9zWPA-bY_iewsrIyxdA77wrwpu08o8KXin1KnsBYLO2ibJBWo4NyEL9u53-JRe9jn7DGDWnsM1MMJNHNMkfrSjBS7NXowgEbrlgHxq7RU9aWQ9dgZ41FEqWs7U5UnCdN1F8Sf7L5MSRX8_YpBQPI0S2RDX5_HsTpeSt7t4DXlfNhogwFG-VeN8rXiG9j625fivzZwf9n0ayvchmxtLJ9g8JMnyphTDqdHf1LjfhaM6-U-VQf6oQ1ONX93dDSa4Ceap_Ft0fuhhIo-FVwphPwNXbC6ZiOMx7y24BNNW0RA4pShLRfB62tEw6XeInSP7GYedQKAEnpZQUcS6u2LSTWdoPADaA_OzVYsFyDHnC2aWalcsmOzO11QTZBn0svtvN8wqrMpjOlxyYv19Eg3UlhWJakr-o2p_Wf3GW37P0jBPnAGJYMME4PLqIHCly4bgBXrgh7yYAiuAeVHn_2mFWlbsJ-W161j-VyQhNvmRcpRreS8hQAbUo4QEagS-_k6afGmvakssUWv5Pl1xvvfeOtiby4qXQ-TwvzF7r76FO6Vq2-JuZpm6za_7FZfNF8DQNC4PhhGxOlUQM6Wa5pK4Dlsm9WSJAT1ofVS5-GkHUhV1TkRwx34_T9r7txG40C2KWmaKYZRJrwrjM2pPJtb6xUNwR2oUueAQZveY7ne_FXe79Ji04j7_2jW_ptTdRr6THP9Lvg9wReJv9dHe_rvzYY0Mv4NMl9muLUbeSOy-SNfisRZv6mKeSwtov8GxzCRwZi2UsCrIc4IMou-Cnlvv34o_4yEDhdfDNqKI9vpuM1qghFgcX7-_xLjRqsfB3KGtAdMMsY1FA9eZu0vSOOo7ymj16u5lw2gszlREIIjosZYf3brjygHovN4nqzkSG9jwZZnVqsNXrbs5toTG1MJPa0g_Py2RUCcUfIObkMFuX4X_eBM7nCLt2-MjelX7pJkV54aRwLk-D79KSffIVmJETaLc9y_BEabgJZ0n1F8-xYJwSBxWlsZLRaJEmVZXgmlDq2P--WuJr9ZNU9jbOtzcB8tikRM4Mloog29pA8Dpd0CSDw7ZFRRPqSXKIJ-awkR8ACv4AJj3N5ko6csfNroT5ZrL_Vc_fRzzaWFhE8Yqe4rpzbGL0gxqWi0E7cVIZyFAMZOgs8E=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ",
+              "format": "openai-responses-v1",
+              "id": "rs_001aa3b2f58b42f5016b14d53a647887d1b6a06bdaeda685fb",
+              "index": 0
+            }
+          ]
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796527417,
+    "model": "openai/gpt-5-nano",
+    "object": "chat.completion",
+    "metadata": null,
+    "moderation": null,
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 725,
+      "prompt_tokens": 10078,
+      "total_tokens": 10803,
+      "completion_tokens_details": {
+        "accepted_prediction_tokens": null,
+        "audio_tokens": 0,
+        "reasoning_tokens": 0,
+        "rejected_prediction_tokens": null,
+        "text_tokens": null,
+        "image_tokens": 0
+      },
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": 0
+      },
+      "cost": 0.0007939,
+      "is_byok": false,
+      "cost_details": {
+        "upstream_inference_cost": 0.0007939,
+        "upstream_inference_prompt_cost": 0.0005039,
+        "upstream_inference_completions_cost": 0.00029
+      }
+    },
+    "provider": "OpenAI"
+  }
+}
