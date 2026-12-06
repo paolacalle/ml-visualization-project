@@ -95,6 +95,8 @@ def config_hash(configs: dict) -> str:
     
 if __name__ == "__main__":
 
+    from config_validator import validate_configs
+
     config_dir = (
         Path(__file__).resolve().parent.parent
         / "config"
@@ -105,5 +107,8 @@ if __name__ == "__main__":
     for name in configs:
         print(f"Successfully loaded: {name}.yaml")
 
+    validate_configs(configs)
+
+    print("Configuration validation passed.")
     print(f"Configuration hash: {config_hash(configs)}")
 
