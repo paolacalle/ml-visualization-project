@@ -1,3 +1,18 @@
+"""Prompt builder for the argumentative structure and feature annotation task.
+This module generates the system prompt and user prompt for the LLM to perform
+the annotation task on a given original post and opening reply.
+
+The system prompt includes:
+1. Task instructions - general rules for the annotation task
+2. Component instructions - definitions and rules for extracting components
+3. Relationship instructions - definitions and rules for extracting relationships
+4. Feature instructions - definitions and rules for extracting semantic features
+5. Output instructions - expected JSON response structure
+
+The user prompt includes:
+1. The original post text
+2. The opening reply text
+"""
 import json
 import hashlib
 import yaml
