@@ -188,3 +188,16 @@ feature x layer probe heatmap, coverage and delta-split charts, PC scatter, inte
 unexplained score, cluster rate, length, 13 features; hover preview), cluster table with example comments, and
 comment cards for the unexplained-score extremes and the top delta PCs; step 5 section (frozen vs. fine-tuned AUC by
 layer, probe-R^2 change heatmap).
+
+## Connections report (for readers new to the project)
+
+```bash
+.venv/bin/python project/notebooks/latent-vs-interpretable/connect_features.py              # ~2 min -> results/connections.json
+.venv/bin/python project/notebooks/latent-vs-interpretable/build_connections_report.py      # -> figures/connections_report.html
+```
+
+`figures/connections_report.html` (0.4 MB, no comment texts) explains how the LLM's hidden features relate to the named
+features, in plain language: a primer, where each concept lives by layer (family small multiples + the step-4a heatmap),
+the model's top 10 directions (PCs) linked to the features that rise / fall along them, what the model's delta score is
+made of (per-family R^2; feature correlation with the score vs. with the actual label), and what fine-tuning changed
+(fold 0, same comments). The 57 features are grouped into 10 plain-language families (`FAMILY` in `connect_features.py`).
