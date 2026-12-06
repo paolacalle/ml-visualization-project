@@ -19,6 +19,10 @@ from extractor import (
 
 configs = load_configs(ROOT / "config")
 
+configs["experiment"]["execution"][
+    "max_retries"
+] = 0
+
 validate_configs(configs)
 
 with (ROOT / "schemas" / "extraction.json").open() as f:
