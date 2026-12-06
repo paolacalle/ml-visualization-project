@@ -55,6 +55,11 @@ class ExtractionClient:
                 "allow_fallbacks": defaults["allow_fallbacks"],
             }
         }
+        
+        if "reasoning_effort" in parameters:
+            extra_body["reasoning"] = {
+                "effort": parameters["reasoning_effort"]
+            }
 
         if reasoning_enabled is not None:
             extra_body["reasoning"] = {

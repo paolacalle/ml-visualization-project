@@ -23,4 +23,5 @@ models:
     enabled: true
     model_id: openai/gpt-5-nano
     family: gpt
-    parameters: {}
+    parameters:
+      reasoning_effort: minimal
