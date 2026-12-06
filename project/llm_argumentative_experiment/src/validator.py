@@ -321,6 +321,7 @@ class ExtractionValidator:
         report.spans[path] = {
             "extracted_text": text,
             **asdict(match),
+            "normalization": list(match.normalization),
         }
 
         statistic_key = f"{match.status}_span_count"

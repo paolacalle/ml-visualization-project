@@ -31,14 +31,14 @@ def classify_provider_failure(response: dict, status_code: int | None = None) ->
     code = error.get("code")
     if status_code is None and str(code).isdigit():
         status_code = int(code)
-    message = f"{error.get('message', '')} {error.get('metadata', {})}".casefold()
+    message = f"{code} {error.get('message', '')} {error.get('metadata', {})}".casefold()
     reason = response.get("finish_reason") or choice.get("finish_reason")
     refusal = response.get("refusal") or (choice.get("message") or {}).get("refusal")
 
     if status_code == 401:
         return ProviderFailure("authentication", status_code)
     if reason == "content_filter" or refusal or any(marker in message for marker in (
-        "inappropriate content", "content policy", "content moderation", "content_filter",
+        "inappropriate content", "content policy", "content_policy", "content moderation", "content_filter",
         "data_inspection", "data inspection",
     )):
         return ProviderFailure("moderation", status_code)
