@@ -235,10 +235,21 @@ def write_report(path, coverage, metrics, intervals, corr, mutual):
         lines.append(f"| {level.replace('_',' ')} | {feature.replace('_',' ')} | "
                      f"{predictor.replace('_',' ')} | {row.loc['gemini','observations']:,} | "
                      f"{row.loc['gemini','spearman_rho']:+.4f} | {row.loc['gpt','spearman_rho']:+.4f} |")
-    lines.extend(["", "The correlation tables also include Pearson estimates, every P6 predictor, "
-                  "the mutual feature correlation, and direct GPT–Gemini value correlations.", "",
-                  "## Full eligible cohort", "",
-                  "| Model | ROC-AUC | Accuracy | Log loss | Brier |", "| --- | ---: | ---: | ---: | ---: |"])
+    lines.extend([
+        "", "## Mutual correlation between the two focused features", "",
+        "These matched observations have both focused features from both annotators.", "",
+        "| Level | Annotator | Observations | Pearson | Spearman |",
+        "| --- | --- | ---: | ---: | ---: |",
+    ])
+    for row in mutual.query("scope == 'matched_annotators'").itertuples():
+        lines.append(f"| {row.level.replace('_', ' ')} | {row.model} | {row.observations:,} | "
+                     f"{row.pearson_r:+.4f} | {row.spearman_rho:+.4f} |")
+    lines.extend([
+        "", "The correlation tables include Pearson and Spearman estimates for every P6 predictor, "
+        "native-cohort estimates, and direct GPT–Gemini value correlations.", "",
+        "## Full eligible cohort", "",
+        "| Model | ROC-AUC | Accuracy | Log loss | Brier |", "| --- | ---: | ---: | ---: | ---: |",
+    ])
     full = metrics.query("cohort=='all_complete'").pivot(index="model", columns="metric", values="estimate")
     for model, row in full.iterrows():
         lines.append(f"| {model.replace('_',' ')} | {row.roc_auc:.4f} | {row.pair_accuracy:.2%} | "
@@ -249,7 +260,7 @@ def write_report(path, coverage, metrics, intervals, corr, mutual):
     p6 = intervals.loc[intervals["reference"].eq("p6_flexible")]
     for (cohort, model), group in p6.groupby(["cohort","model"], sort=False):
         scores = [
-            f"{row.difference:+.4f} [{row.ci_low:+.4f}, {row.ci_high:+.4f}]"
+            f"{row.difference:+.5f} [{row.ci_low:+.5f}, {row.ci_high:+.5f}]"
             for row in group.set_index("metric").loc[["roc_auc","pair_accuracy","log_loss","brier"]].itertuples()
         ]
         lines.append(f"| {cohort.replace('_',' ')} | {model.removeprefix('p6_flexible_').replace('_',' ')} | "

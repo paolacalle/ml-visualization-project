@@ -116,7 +116,8 @@ def train_probability(design, train, validation, config, penalty, c):
     return model.predict_proba(design.loc[validation.index])[:, 1]
 
 
-def nested_oof(assignments, designs, config, cohort, *, coefficients=None, partition_designs=None):
+def nested_oof(assignments, designs, config, cohort, *, coefficients=None, partition_designs=None,
+               on_outer_fit=None):
     models = list(designs)
     probabilities = pd.DataFrame(index=assignments.index, columns=models, dtype=float)
     inner_rows, choices, split_rows = [], [], []
@@ -177,6 +178,8 @@ def nested_oof(assignments, designs, config, cohort, *, coefficients=None, parti
                     "training_feature_sd": fitted.named_steps["standardscaler"].scale_[index],
                     "training_pairs": len(train),
                 })
+            if on_outer_fit is not None:
+                on_outer_fit(name, outer, fitted, outer_designs[name])
             choices.append({
                 "cohort": cohort, "model": name, "outer_fold": outer,
                 "penalty": penalty, "c": c, "mean_inner_validation_log_loss": means[penalty, c],
