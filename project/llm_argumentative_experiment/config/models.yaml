@@ -1,4 +1,4 @@
-version: "0.1.0"
+version: "0.2.0"
 
 provider:
   name: openrouter
@@ -13,7 +13,7 @@ defaults:
 
 models:
   qwen:
-    enabled: true
+    enabled: false
     model_id: qwen/qwen3.7-flash
     family: qwen
     response_format: json_object
@@ -28,3 +28,9 @@ models:
     response_format: json_schema
     parameters:
       reasoning_effort: low
+
+  gemini:
+    enabled: true
+    model_id: google/gemini-2.5-flash-lite
+    family: gemini
+    response_format: json_schema

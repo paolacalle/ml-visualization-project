@@ -18,6 +18,8 @@ from extractor import (
 )
 
 configs = load_configs(ROOT / "config")
+for setting in ("validation_version", "max_validation_repairs"):
+    configs["experiment"]["execution"].pop(setting, None)
 
 configs["experiment"]["execution"][
     "max_retries"

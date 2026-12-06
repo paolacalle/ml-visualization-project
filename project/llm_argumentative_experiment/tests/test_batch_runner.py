@@ -136,7 +136,10 @@ class BatchRunnerTests(unittest.TestCase):
                 case 1:
                     raise TimeoutError("Offline timeout")
                 case 2:
-                    return {"finish_reason": "length", "usage": {"cost": 0.02}, "latency_seconds": 0.25}
+                    return {
+                        "finish_reason": "stop", "content": "{",
+                        "usage": {"cost": 0.02}, "latency_seconds": 0.25,
+                    }
                 case 3:
                     return {
                         **self.success(**request), "usage": {"cost": 0.03}, "latency_seconds": 0.5,
@@ -314,16 +317,19 @@ class BatchRunnerTests(unittest.TestCase):
 
     def test_attempt_budget_reserves_retries_and_skips_saved_results_on_resume(self):
         runner, client = self.make_runner()
-        client.extract.side_effect = TimeoutError("Offline timeout")
+        client.extract.side_effect = [
+            TimeoutError("Offline timeout"),
+            *[{"finish_reason": "stop", "content": "{"}] * 3,
+        ]
         summary = run_task_manifest(self.manifest, runner, workers=3, budget=BatchBudget(max_attempts=4))
         self.assertEqual(summary.stop_reason, "attempt limit")
-        self.assertEqual(summary.executed_by_status, {"api_failed": 1})
+        self.assertEqual(summary.executed_by_status, {"validation_failed": 1})
         self.assertEqual((summary.api_attempts, summary.retries), (4, 3))
         self.assertEqual(client.extract.call_count, 4)
 
         restarted, fresh_client = self.make_runner()
         summary = run_task_manifest(self.manifest, restarted, workers=3, budget=BatchBudget(max_attempts=5))
-        self.assertEqual(summary.skipped_by_status, {"api_failed": 1})
+        self.assertEqual(summary.skipped_by_status, {"validation_failed": 1})
         self.assertEqual(summary.executed_by_status, {"success": 2})
         self.assertEqual(fresh_client.extract.call_count, 2)
         self.assertEqual(summary.stop_reason, "attempt limit")

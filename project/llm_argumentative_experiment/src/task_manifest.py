@@ -28,7 +28,8 @@ METADATA_KEY = b"cmv_task_manifest"
 MANIFEST_VERSION = 1
 
 
-def _artifact_hashes(configs, system_prompt, schema):
+def artifact_hashes(configs, system_prompt, schema):
+    """Return the hashes that identify an extraction protocol."""
     return {
         "config_hash": config_hash(configs),
         "system_prompt_hash": prompt_hash(system_prompt),
@@ -113,7 +114,7 @@ def build_task_manifest(
         "phase": phase,
         "inputs_path": str(inputs_path),
         "inputs_sha256": hashlib.sha256(contents).hexdigest(),
-        **_artifact_hashes(configs, system_prompt, schema),
+        **artifact_hashes(configs, system_prompt, schema),
     }
     return _with_metadata(_task_rows(inputs, tasks), metadata)
 
@@ -158,7 +159,7 @@ def load_task_manifest(
     if expected_phase is not None and phase != expected_phase:
         raise ValueError(f"Manifest phase {phase!r} does not match {expected_phase!r}.")
 
-    for field, digest in _artifact_hashes(configs, system_prompt, schema).items():
+    for field, digest in artifact_hashes(configs, system_prompt, schema).items():
         if metadata[field] != digest:
             raise ValueError(f"Task manifest {field} does not match the current artifact.")
 

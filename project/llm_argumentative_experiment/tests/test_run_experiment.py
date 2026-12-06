@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -29,8 +30,8 @@ class ExperimentCommandTests(unittest.TestCase):
         directory = Path(temporary.name)
         self.manifest = directory / "task_manifest.parquet"
         self.database = directory / "results.sqlite3"
-        self.schema = json.loads((ROOT / "schemas" / "extraction.json").read_text(encoding="utf-8"))
-        prompt = (ROOT / "prompts" / "system_v2.txt").read_text(encoding="utf-8")
+        self.schema = json.loads((ROOT / "schemas" / "extraction_v3.json").read_text(encoding="utf-8"))
+        prompt = (ROOT / "prompts" / "system_v3.txt").read_text(encoding="utf-8")
         inputs = directory / "extraction_inputs.parquet"
         pq.write_table(pa.Table.from_pylist([
             {"discussion_id": "d1", "reply_id": "r1", "op_text": "Title\n\nBody", "reply_text": "Reply one."},
@@ -81,6 +82,25 @@ class ExperimentCommandTests(unittest.TestCase):
         self.assertIn("Historical cost estimate", stdout)
         self.assertFalse(self.database.exists())
 
+    def test_default_dry_run_uses_the_active_protocol_alongside_a_legacy_manifest(self):
+        manifests = self.manifest.parent / "manifests"
+        phase = manifests / "smoke_test"
+        phase.mkdir(parents=True)
+        shutil.copyfile(self.manifest.parent / "extraction_inputs.parquet", phase / "extraction_inputs.parquet")
+        legacy = phase / "task_manifest.parquet"
+        legacy.write_bytes(b"legacy manifest")
+        with (
+            patch.object(run_experiment, "DEFAULT_MANIFESTS", manifests),
+            patch.object(run_experiment, "ExtractionClient", side_effect=AssertionError),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            status = run_experiment.main(["--phase", "smoke_test", "--dry-run"])
+        self.assertEqual(status, 0)
+        self.assertIn("gpt (openai/gpt-5-nano)", output.getvalue())
+        self.assertIn("gemini (google/gemini-2.5-flash-lite)", output.getvalue())
+        self.assertEqual(legacy.read_bytes(), b"legacy manifest")
+        self.assertEqual(len(list(phase.glob("*.parquet"))), 2)
+
     def test_cli_executes_with_the_pinned_schema_and_resumes(self):
         status, stdout, stderr = self.invoke("--workers", "2", "--resume", "--max-attempts", "16")
         self.assertEqual(status, 0, stderr)
@@ -88,15 +108,14 @@ class ExperimentCommandTests(unittest.TestCase):
         self.assertEqual(self.transport.chat.completions.create.call_count, 4)
 
         requests = [call.kwargs for call in self.transport.chat.completions.create.call_args_list]
-        gpt = [request for request in requests if request["model"] == "openai/gpt-5-nano"]
-        self.assertEqual(len(gpt), 2)
-        for request in gpt:
+        self.assertCountEqual(
+            [request["model"] for request in requests],
+            ["openai/gpt-5-nano"] * 2 + ["google/gemini-2.5-flash-lite"] * 2,
+        )
+        for request in requests:
             self.assertEqual(
                 request["response_format"]["json_schema"]["schema"], build_generation_schema(self.schema)
             )
-        qwen = [request for request in requests if request["model"] == "qwen/qwen3.7-flash"]
-        self.assertEqual(len(qwen), 2)
-        self.assertTrue(all(request["response_format"] == {"type": "json_object"} for request in qwen))
 
         original = self.database.read_bytes()
         status, stdout, stderr = self.invoke("--dry-run")

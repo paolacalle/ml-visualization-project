@@ -36,14 +36,14 @@ class TaskBuilderTests(unittest.TestCase):
                      for task in tasks},
                     {(item, model, phase, number)
                      for item in self.inputs
-                     for model in ("qwen", "gpt")
+                     for model in ("gpt", "gemini")
                      for number in range(1, runs + 1)},
                 )
                 validate_tasks(tasks, self.configs)
 
     def test_order_is_stable_and_follows_model_configuration(self):
         experiment = self.configs["experiment"]
-        experiment["extraction"]["models"] = ["gpt", "qwen"]
+        experiment["extraction"]["models"] = ["gpt", "gemini"]
         experiment["phases"]["pilot"]["runs_per_model"] = 2
         self.configs["models"]["models"]["unselected"] = {"enabled": True, "model_id": "test/other"}
         tasks = build_tasks(self.inputs, self.configs, "pilot")
@@ -52,8 +52,8 @@ class TaskBuilderTests(unittest.TestCase):
             [(task.extraction_input.discussion_id, task.model_name, task.run_number)
              for task in tasks],
             [
-                ("d1", "gpt", 1), ("d1", "gpt", 2), ("d1", "qwen", 1), ("d1", "qwen", 2),
-                ("d2", "gpt", 1), ("d2", "gpt", 2), ("d2", "qwen", 1), ("d2", "qwen", 2),
+                ("d1", "gpt", 1), ("d1", "gpt", 2), ("d1", "gemini", 1), ("d1", "gemini", 2),
+                ("d2", "gpt", 1), ("d2", "gpt", 2), ("d2", "gemini", 1), ("d2", "gemini", 2),
             ],
         )
 
@@ -69,7 +69,7 @@ class TaskBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown experiment phase"):
             build_tasks(self.inputs, self.configs, "unknown")
         disabled = deepcopy(self.configs)
-        disabled["models"]["models"]["qwen"]["enabled"] = False
+        disabled["experiment"]["extraction"]["models"] = ["gpt", "qwen"]
         with self.assertRaisesRegex(ValueError, "model is disabled: qwen"):
             build_tasks(self.inputs, disabled, "smoke_test")
         bad_runs = deepcopy(self.configs)
@@ -77,7 +77,7 @@ class TaskBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid number of runs"):
             build_tasks(self.inputs, bad_runs, "smoke_test")
         duplicate_models = deepcopy(self.configs)
-        duplicate_models["experiment"]["extraction"]["models"] = ["qwen", "qwen"]
+        duplicate_models["experiment"]["extraction"]["models"] = ["gpt", "gpt"]
         with self.assertRaisesRegex(ValueError, "Duplicate experiment model"):
             build_tasks(self.inputs, duplicate_models, "smoke_test")
 
@@ -99,7 +99,7 @@ class TaskBuilderTests(unittest.TestCase):
         tasks = build_tasks(self.inputs, self.configs, "full")
         self.assertEqual(summarize_tasks(iter(tasks)), {
             "total_tasks": 12,
-            "tasks_by_model": {"qwen": 6, "gpt": 6},
+            "tasks_by_model": {"gpt": 6, "gemini": 6},
             "tasks_by_run_number": {1: 4, 2: 4, 3: 4},
         })
         self.assertEqual(summarize_tasks(build_tasks([], self.configs, "full")), {

@@ -15,7 +15,7 @@ sys.path.insert(0, str(EXPERIMENT / "src"))
 from batch_runner import run_batch
 from budget import BatchBudget
 from client import ExtractionClient
-from config_loader import config_hash, load_configs
+from config_loader import load_configs
 from config_validator import validate_configs
 from dataset_loader import DEFAULT_MANIFESTS, prepare_dataset
 from extractor import ArgumentativeExtractor, build_extraction_id, hash_payload
@@ -23,7 +23,7 @@ from prompt_builder import build_user_prompt, prompt_hash
 from runner import ExperimentRunner
 from storage import ExtractionStore
 from task_builder import summarize_tasks
-from task_manifest import build_task_manifest, load_task_manifest, save_task_manifest
+from task_manifest import artifact_hashes, build_task_manifest, load_task_manifest, save_task_manifest
 
 
 def _parse_decimal(value):
@@ -33,10 +33,11 @@ def _parse_decimal(value):
         raise argparse.ArgumentTypeError("Expected a decimal amount in USD.") from error
 
 
-def _manifest_path(args, configs, artifacts, scratch):
+def _manifest_path(args, configs, artifacts, scratch, protocol_tag):
     if args.manifest is not None:
         return args.manifest
-    default = DEFAULT_MANIFESTS / args.phase / "task_manifest.parquet"
+    filename = f"task_manifest-{protocol_tag}.parquet" if protocol_tag else "task_manifest.parquet"
+    default = DEFAULT_MANIFESTS / args.phase / filename
     if default.is_file():
         return default
     directory = scratch / args.phase if args.dry_run else default.parent
@@ -49,7 +50,7 @@ def _manifest_path(args, configs, artifacts, scratch):
         )
         prepared = directory / "extraction_inputs.parquet"
     manifest = build_task_manifest(prepared, configs, args.phase, **artifacts)
-    destination = directory / "task_manifest.parquet"
+    destination = directory / filename
     save_task_manifest(manifest, destination)
     return destination
 
@@ -58,16 +59,14 @@ def _checkpoint_statuses(tasks, database, configs, system_prompt, schema):
     if not database.is_file():
         return {}
     store = ExtractionStore(database, read_only=True)
-    configuration_digest = config_hash(configs)
-    system_digest = prompt_hash(system_prompt)
-    schema_digest = hash_payload(schema)
+    hashes = artifact_hashes(configs, system_prompt, schema)
     statuses = {}
     for task in tasks:
         item = task.extraction_input
         user_digest = prompt_hash(build_user_prompt(item.op_text, item.reply_text))
         extraction_id = build_extraction_id(
             item, task.phase, task.model_name, task.run_number,
-            configuration_digest, system_digest, user_digest, schema_digest,
+            hashes["config_hash"], hashes["system_prompt_hash"], user_digest, hashes["schema_hash"],
         )
         status = store.get_status(extraction_id)
         if status is not None:
@@ -156,10 +155,10 @@ def main(argv=None):
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--resume", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--manifest", type=Path, help="Use an existing task manifest.")
-    parser.add_argument("--database", type=Path, default=EXPERIMENT / "data" / "results" / "extractions.sqlite3")
+    parser.add_argument("--database", type=Path, help="Override the checkpoint database for this protocol.")
     parser.add_argument("--config-dir", type=Path, default=EXPERIMENT / "config")
-    parser.add_argument("--system-prompt", type=Path, default=EXPERIMENT / "prompts" / "system_v2.txt")
-    parser.add_argument("--schema", type=Path, default=EXPERIMENT / "schemas" / "extraction.json")
+    parser.add_argument("--system-prompt", type=Path, help="Override the protocol's system prompt.")
+    parser.add_argument("--schema", type=Path, help="Override the protocol's extraction schema.")
     parser.add_argument("--max-attempts", type=int, help="Limit request attempts in this invocation.")
     parser.add_argument("--max-cost", type=_parse_decimal, help="Estimated spending limit in USD for this invocation.")
     parser.add_argument("--reserve-per-attempt", type=_parse_decimal, help="USD reservation for each possible attempt.")
@@ -175,15 +174,25 @@ def main(argv=None):
         validate_configs(configs)
         if args.phase not in configs["experiment"]["phases"]:
             raise ValueError(f"Unknown experiment phase {args.phase!r}.")
+        execution = configs["experiment"]["execution"]
+        revised_protocol = execution.get("validation_version") == 2
         resume = args.resume
         if resume is None:
-            resume = configs["experiment"]["execution"]["resume_from_checkpoint"]
+            resume = execution["resume_from_checkpoint"]
+        prompt_name = "system_v3.txt" if revised_protocol else "system_v2.txt"
+        schema_name = "extraction_v3.json" if revised_protocol else "extraction.json"
+        prompt_path = args.system_prompt or EXPERIMENT / "prompts" / prompt_name
+        schema_path = args.schema or EXPERIMENT / "schemas" / schema_name
         artifacts = {
-            "system_prompt": args.system_prompt.read_text(encoding="utf-8"),
-            "schema": json.loads(args.schema.read_text(encoding="utf-8")),
+            "system_prompt": prompt_path.read_text(encoding="utf-8"),
+            "schema": json.loads(schema_path.read_text(encoding="utf-8")),
         }
+        protocol_tag = hash_payload(artifact_hashes(configs, **artifacts))[:16] if revised_protocol else None
+        if args.database is None:
+            filename = f"extractions-{protocol_tag}.sqlite3" if protocol_tag else "extractions.sqlite3"
+            args.database = EXPERIMENT / "data" / "results" / filename
         with TemporaryDirectory() as scratch:
-            manifest = _manifest_path(args, configs, artifacts, Path(scratch))
+            manifest = _manifest_path(args, configs, artifacts, Path(scratch), protocol_tag)
             tasks = load_task_manifest(manifest, configs, expected_phase=args.phase, **artifacts)
             if args.dry_run:
                 return _dry_run(args, tasks, configs, artifacts, budget, resume)

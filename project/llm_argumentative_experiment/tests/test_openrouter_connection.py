@@ -1,13 +1,26 @@
-import os 
+import os
+import sys
+from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 import json
 
-load_dotenv() 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from config_loader import load_configs
+
+load_dotenv()
+configs = load_configs(ROOT / "config")
+provider = configs["models"]["provider"]
+model_name = configs["experiment"]["extraction"]["models"][0]
+model = configs["models"]["models"][model_name]
+reasoning_effort = model.get("parameters", {}).get("reasoning_effort")
+extra_body = {"reasoning": {"effort": reasoning_effort}} if reasoning_effort else {}
 
 client = OpenAI(
-    api_key=os.getenv("OPENROUTER_API_KEY"),
-    base_url=os.getenv("OPENROUTER_BASE_URL")
+    api_key=os.getenv(provider["api_key_env"]),
+    base_url=os.getenv("OPENROUTER_BASE_URL", provider["base_url"]),
 )
 
 system_prompt = """
@@ -53,7 +66,7 @@ increase consumer spending and economic growth.
 """
 
 response = client.chat.completions.create(
-    model="qwen/qwen3.7-flash",
+    model=model["model_id"],
     messages=[
         {
             "role": "system",
@@ -64,14 +77,9 @@ response = client.chat.completions.create(
             "content": user_prompt
         }
     ],
-    temperature=0.3,
     max_tokens=500,
     response_format={"type": "json_object"},
-    extra_body={
-        "reasoning": {
-            "enabled": False
-        }
-    }
+    extra_body=extra_body,
 )
 
 features = json.loads(response.choices[0].message.content)

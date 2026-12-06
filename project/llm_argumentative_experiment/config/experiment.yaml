@@ -1,4 +1,4 @@
-version: "0.1.0"
+version: "0.2.0"
 
 experiment:
   name: argumentative_feature_extraction
@@ -9,8 +9,8 @@ extraction:
   unit: reply
 
   models:
-    - qwen
     - gpt
+    - gemini
 
   deduplicate_replies: true
   include_op_context: true
@@ -38,12 +38,13 @@ phases:
     sample_pairs: all
     runs_per_model: 3
 
-# max_retries are due to API errs 
 execution:
-  max_retries: 3 
+  max_retries: 3
   retry_delay_seconds: 2
   save_raw_responses: true
   resume_from_checkpoint: true
+  validation_version: 2
+  max_validation_repairs: 2
 
 logging:
   record_model_id: true

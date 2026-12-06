@@ -22,6 +22,8 @@ from runner import ExperimentRunner
 
 
 configs = load_configs(ROOT / "config")
+for setting in ("validation_version", "max_validation_repairs"):
+    configs["experiment"]["execution"].pop(setting, None)
 
 with (ROOT / "schemas" / "extraction.json").open() as f:
 
