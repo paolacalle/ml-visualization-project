@@ -211,6 +211,15 @@ def validate_operation_parameters(configs: dict) -> None:
 def validate_models(configs: dict) -> None:
     """All enabled models must have a non-empty model ID."""
     models = configs["models"]["models"]
+    defaults = configs["models"].get("defaults", {})
+    if "provider_only" in defaults:
+        providers = defaults["provider_only"]
+        require(
+            isinstance(providers, list)
+            and bool(providers)
+            and all(isinstance(slug, str) and slug.strip() for slug in providers),
+            "provider_only must contain one or more provider slugs.",
+        )
 
     for name, model in models.items():
 
@@ -283,4 +292,3 @@ def validate_configs(configs: dict) -> None:
     validate_operation_parameters(configs)
     validate_models(configs)
     validate_experiment(configs)
-    

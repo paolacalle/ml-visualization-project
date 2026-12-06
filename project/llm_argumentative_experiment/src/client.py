@@ -142,6 +142,8 @@ class ExtractionClient:
                 "require_parameters": True,
             }
         }
+        if "provider_only" in defaults:
+            extra_body["provider"]["only"] = defaults["provider_only"]
 
         reasoning = {}
 
