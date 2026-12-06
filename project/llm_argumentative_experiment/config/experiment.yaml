@@ -1,0 +1,54 @@
+version: "0.1.0"
+
+experiment:
+  name: argumentative_feature_extraction
+  seed: 42
+
+extraction:
+  architecture: single_pass
+  unit: reply
+
+  models:
+    - qwen
+    - gpt
+
+  deduplicate_replies: true
+  include_op_context: true
+  include_delta_label: false
+  include_competing_reply: false
+  include_subsequent_comments: false
+
+phases:
+
+  smoke_test:
+    dataset_split: train
+    sample_pairs: 10
+    runs_per_model: 1
+
+  pilot:
+    dataset_split: train
+    sample_pairs: 100
+    runs_per_model: 10
+
+  full:
+    dataset_split: train
+    sample_pairs: all
+    runs_per_model: 3
+
+execution:
+  max_retries: 3
+  retry_delay_seconds: 2
+  save_raw_responses: true
+  resume_from_checkpoint: true
+
+logging:
+  record_model_id: true
+  record_provider: true
+  record_token_usage: true
+  record_cost: true
+  record_latency: true
+  record_errors: true
+  record_input_hash: true
+  record_config_hash: true
+  record_prompt_hash: true
+  record_timestamp: true
