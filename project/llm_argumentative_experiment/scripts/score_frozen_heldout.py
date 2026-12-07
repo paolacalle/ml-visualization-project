@@ -23,7 +23,7 @@ from storage import ExtractionStore
 PAIR_FIELDS = ["pair_id", "post_id", "a_comment_id", "b_comment_id", "length_regime"]
 
 
-def annotated_features(run, definitions):
+def annotated_features(run, definitions, *, allow_pending=False):
     identities = run / "scheduled_extraction_ids.parquet"
     preparation = json.loads((run / "extraction_preparation.json").read_text())
     if input_fingerprint(identities) != preparation["extraction_ids_sha256"]:
@@ -55,8 +55,12 @@ def annotated_features(run, definitions):
                 raise ValueError("Checkpoint reports a route outside the frozen plan.")
             rows.append({**expected.to_dict(), "extraction_id": uid, "status": payload["status"],
                          "attempt_count": len(payload["attempts"]), **_valid_values(payload, definitions)})
-    if len(seen) != len(plan):
+    if len(seen) != len(plan) and not allow_pending:
         raise ValueError(f"Extraction is incomplete for {len(plan)-len(seen):,} planned slots.")
+    if allow_pending:
+        for uid, expected in plan.loc[~plan.index.isin(seen)].iterrows():
+            rows.append({**expected.to_dict(), "extraction_id": uid, "status": "pending",
+                         "attempt_count": 0, **dict.fromkeys(definitions)})
     runs = pd.DataFrame(rows)
     frames, support = {}, {}
     for model, size in (("gemini", 3), ("gpt", 1)):
@@ -150,6 +154,9 @@ def score(run):
     p6_meta = json.loads(p6_path.with_name("reply_p6_manifest.json").read_text())
     if p6_meta["labels_read"] or input_fingerprint(p6_path) != p6_meta["sha256"]:
         raise ValueError("P6 inputs are outside their verified label-free manifest.")
+    replay = run / "p6_reproducibility.json"
+    if p6_meta.get("p6_replay_sha256") != input_fingerprint(replay) or not json.loads(replay.read_text())["passed"]:
+        raise ValueError("P6 scoring requires a successful archived feature replay.")
     numeric = pd.read_parquet(p6_path).set_index(REPLY_KEY)
     if list(numeric.columns) != manifest["p6_features"]:
         raise ValueError("Invalid P6 feature schema.")

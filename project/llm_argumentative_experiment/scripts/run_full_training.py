@@ -351,8 +351,12 @@ def verify_workload(output):
 
 
 def execute(output, configs, artifacts, ids, *, start_workers=WARMUP_WORKERS,
-            attempt_cap=ATTEMPT_CAP, cost_cap=COST_CAP, budget_factory=BatchBudget,
+            attempt_cap=None, cost_cap=None, budget_factory=BatchBudget,
             progress_writer=write_notes, spend=usage):
+    if attempt_cap is None:
+        attempt_cap = ATTEMPT_CAP
+    if cost_cap is None:
+        cost_cap = COST_CAP
     database = output / "results.sqlite3"
     worker_store = TimedStore(database)
     extractor = ArgumentativeExtractor(configs, **artifacts)
