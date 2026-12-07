@@ -2,7 +2,7 @@
 
 import argparse
 import base64
-from collections import Counter, defaultdict
+from collections import defaultdict
 from contextlib import closing
 import gzip
 import hashlib
@@ -19,13 +19,16 @@ import pyarrow.parquet as pq
 HERE = Path(__file__).resolve().parent
 HELDOUT = HERE.parents[1] / "llm_argumentative_experiment/data/results/heldout"
 POLICY = "gemini_complete"
-CATEGORIES = {
-    "baseline_incorrect_augmented_correct": "corrected",
-    "baseline_correct_augmented_correct": "both-correct",
-    "baseline_incorrect_augmented_incorrect": "both-incorrect",
-    "baseline_correct_augmented_incorrect": "introduced",
+MODELS = {
+    "H0": "Word count",
+    "H1": "Length and timing",
+    "H2": "Linguistic P6",
+    "H3": "Argumentative only",
+    "H9": "Controls and argumentative features",
+    "H10": "Linguistic and argumentative features",
+    "H11": "Linguistic and selected argumentative quality features",
+    "Latent": "Latent representation",
 }
-COUNTS = {"corrected": 40, "both-correct": 443, "both-incorrect": 194, "introduced": 28}
 TOLERANCE = 1e-10
 
 
@@ -43,52 +46,79 @@ def logit(p):
 
 
 def load_predictions(visual):
-    comparison = rows(visual, "prediction_disagreement", filters=[
-        ("policy", "=", POLICY), ("model", "=", "H10"), ("reference", "=", "H2"),
-    ])
+    cohort = {}
+    for row in rows(visual, "pairs", filters=[(POLICY, "=", True)]):
+        if row["pair_id"] in cohort:
+            raise ValueError(f"Duplicate held-out pair {row['pair_id']}.")
+        cohort[row["pair_id"]] = row
+
+    predictions = defaultdict(dict)
+    seen = set()
+    for row in rows(visual, "predictions", filters=[("policy", "=", POLICY), ("model", "in", list(MODELS))]):
+        pair_id, model = row["pair_id"], row["model"]
+        pair = cohort[pair_id]
+        keys = ("post_id", "discussion_id", "a_comment_id", "b_comment_id", "a_wins", "actual_winner_reply_id")
+        if any(pair[key] != row[key] for key in keys) or (pair_id, model) in seen:
+            raise ValueError(f"Prediction keys or orientation disagree for {model} / {pair_id}.")
+        seen.add((pair_id, model))
+        probability = row["probability_a_wins"]
+        if probability is None or not math.isfinite(probability) or not 0 <= probability <= 1:
+            continue
+        actual_winner = pair["a_comment_id"] if pair["a_wins"] else pair["b_comment_id"]
+        predicted = "a" if probability > 0.5 else "b" if probability < 0.5 else None
+        predicted_id = pair[f"{predicted}_comment_id"] if predicted else None
+        credit = float(predicted_id == actual_winner) if predicted else 0.5
+        winner_probability = probability if pair["a_wins"] else 1 - probability
+        if (actual_winner != row["actual_winner_reply_id"] or predicted_id != row["predicted_winner_reply_id"]
+                or (predicted is None) != row["prediction_tie"] or credit != row["correctness_credit"]
+                or not math.isclose(winner_probability, row["probability_actual_winner"], rel_tol=0, abs_tol=TOLERANCE)):
+            raise ValueError(f"Frozen outcome, prediction, or tie credit disagrees for {model} / {pair_id}.")
+        predictions[pair_id][model] = {
+            "a": probability, "win": row["probability_actual_winner"], "side": predicted, "credit": credit,
+        }
+
     contributions = defaultdict(dict)
     for row in rows(visual, "feature_log_odds_contributions", [
-        "pair_id", "model", "feature", "log_odds_contribution_actual_winner", "applied_model",
-    ], [("policy", "=", POLICY), ("model", "in", ["H2", "H10"])]):
-        values = contributions[row["pair_id"], row["model"]]
-        if row["model"] != row["applied_model"] or row["feature"] in values:
-            raise ValueError(f"Unexpected contribution row: {row}")
+        "pair_id", "model", "feature", "log_odds_contribution_actual_winner", "applied_model", "baseline_fallback",
+    ], [("policy", "=", POLICY), ("model", "in", list(MODELS))]):
+        key = row["pair_id"], row["model"]
+        if row["baseline_fallback"] or row["model"] != row["applied_model"]:
+            continue
+        values = contributions[key]
+        if row["feature"] in values:
+            raise ValueError(f"Duplicate contribution term: {key} / {row['feature']}.")
         values[row["feature"]] = row["log_odds_contribution_actual_winner"]
+
+    max_residual = incompatible = 0
+    for (pair_id, model), terms in contributions.items():
+        model_prediction = predictions.get(pair_id, {}).get(model)
+        if model_prediction is None:
+            continue
+        probability = model_prediction["win"]
+        residual = abs(logit(probability) - math.fsum(terms.values())) if 0 < probability < 1 else math.inf
+        if not math.isfinite(residual) or residual > TOLERANCE:
+            incompatible += 1
+            continue
+        max_residual = max(max_residual, residual)
+        model_prediction["terms"] = terms
 
     arguments = defaultdict(dict)
     for row in rows(visual, "pair_argumentative_features", filters=[("representation", "=", "gemini")]):
-        arguments[row["pair_id"]][row["feature"]] = {
-            side: {"value": row[f"{side}_value"], "count": row[f"{side}_valid_runs"],
-                   "runs": row[f"{side}_evidence_extraction_ids"] or []}
-            for side in ("a", "b")
-        }
+        if row["pair_id"] in cohort:
+            arguments[row["pair_id"]][row["feature"]] = {
+                side: {"value": row[f"{side}_value"], "count": row[f"{side}_valid_runs"],
+                       "runs": row[f"{side}_evidence_extraction_ids"] or []}
+                for side in ("a", "b")
+            }
 
-    pairs = []
-    max_residual = 0
-    for row in comparison:
-        pair_id = row["pair_id"]
-        h2, h10 = contributions[pair_id, "H2"], contributions[pair_id, "H10"]
-        if not h2 or not h2.keys() < h10.keys() or not h10.keys() - h2.keys() <= arguments[pair_id].keys():
-            raise ValueError(f"Unexpected H2 and H10 model terms for {pair_id}.")
-        p2, p10 = (row[f"probability_actual_winner_{model}"] for model in ("baseline", "augmented"))
-        terms = {feature: [h2.get(feature), value] for feature, value in h10.items()}
-        total_change = math.fsum(value - (baseline if baseline is not None else 0)
-                                 for baseline, value in terms.values())
-        residual = max(abs(logit(p2) - math.fsum(h2.values())), abs(logit(p10) - math.fsum(h10.values())),
-                       abs(logit(p10) - logit(p2) - total_change))
-        if not math.isfinite(residual) or residual > TOLERANCE:
-            raise ValueError(f"Frozen contributions do not reconstruct predictions for {pair_id}.")
-        max_residual = max(max_residual, residual)
-        pairs.append({
-            "id": pair_id, "discussion": row["discussion_id"], "a": row["a_comment_id"],
-            "b": row["b_comment_id"], "aWins": bool(row["a_wins"]), "regime": row["length_regime"],
-            "p2": p2, "p10": p10, "category": CATEGORIES[row["correctness_category"]],
-            "p2A": row["probability_a_wins_baseline"], "p10A": row["probability_a_wins_augmented"],
-            "terms": terms, "argument": arguments[pair_id],
-        })
-    if len({pair["id"] for pair in pairs}) != len(pairs) or Counter(p["category"] for p in pairs) != COUNTS:
-        raise ValueError("Held-out transition counts differ from the Gemini-complete cohort.")
-    return pairs, max_residual
+    pairs = [{
+        "id": pair_id, "discussion": row["discussion_id"], "a": row["a_comment_id"],
+        "b": row["b_comment_id"], "aWins": bool(row["a_wins"]), "regime": row["length_regime"],
+        "predictions": predictions[pair_id], "argument": arguments[pair_id],
+    } for pair_id, row in cohort.items()]
+    registry = [{"id": model, "label": label, "coverage": sum(model in pair["predictions"] for pair in pairs)}
+                for model, label in MODELS.items()]
+    return pairs, registry, max_residual, incompatible
 
 
 def load_sources(heldout, pairs):
@@ -237,7 +267,9 @@ def demo_pair(pairs, replies):
     """Choose a corrected case with positive, source-linked evidence in the opening run view."""
     candidates = []
     for pair in pairs:
-        if pair["category"] != "corrected":
+        baseline = pair["predictions"].get("H2", {})
+        combined = pair["predictions"].get("H10", {})
+        if baseline.get("credit") != 0 or combined.get("credit") != 1:
             continue
         sides = [replies[pair["discussion"]][pair[side]] for side in ("a", "b")]
         runs = [next((run for run in reply["runs"] if run["annotator"] == "gemini"
@@ -245,8 +277,8 @@ def demo_pair(pairs, replies):
         if any(run is None or not any(node["source"] == "reply" and node["span"]
                                       for node in run["nodes"].values()) for run in runs):
             continue
-        for feature, (baseline, contribution) in pair["terms"].items():
-            if baseline is not None or contribution <= 0:
+        for feature, contribution in combined.get("terms", {}).items():
+            if feature in baseline.get("terms", {}) or contribution <= 0:
                 continue
             for run in runs:
                 evidence = run["features"].get(feature, {})
@@ -255,7 +287,7 @@ def demo_pair(pairs, replies):
                 ):
                     candidates.append((contribution, pair["id"], feature))
     if not candidates:
-        return {"pair": next(pair["id"] for pair in pairs if pair["category"] == "corrected"), "feature": ""}
+        return {"pair": pairs[0]["id"] if pairs else "", "feature": ""}
     _, pair_id, feature = max(candidates)
     return {"pair": pair_id, "feature": feature}
 
@@ -263,7 +295,7 @@ def demo_pair(pairs, replies):
 def build(heldout, output):
     visual = heldout / "evaluation/visualization"
     manifest = json.loads((visual / "manifest.json").read_text())
-    for name in ("prediction_disagreement", "feature_log_odds_contributions", "pair_argumentative_features",
+    for name in ("pairs", "predictions", "feature_log_odds_contributions", "pair_argumentative_features",
                  "annotation_checkpoints", "graph_nodes", "graph_edges", "feature_run_evidence"):
         filename = f"{name}.parquet"
         if digest(visual / filename) != manifest["sha256"][filename]:
@@ -276,12 +308,13 @@ def build(heldout, output):
     }.items():
         if digest(heldout / "prepared" / filename) != expected:
             raise ValueError(f"The prepared input fingerprint differs for {filename}.")
-    pairs, residual = load_predictions(visual)
+    pairs, registry, residual, incompatible = load_predictions(visual)
     discussions, replies, keys = load_sources(heldout, pairs)
     schedule = load_annotations(heldout, visual, discussions, replies, keys)
     validate_feature_provenance(pairs, replies)
     data = {"pairs": pairs, "posts": discussions, "replies": replies, "featureGroups": manifest["features"],
-            "annotationSchedule": schedule, "tolerance": TOLERANCE, "demo": demo_pair(pairs, replies)}
+            "annotationSchedule": schedule, "tolerance": TOLERANCE, "demo": demo_pair(pairs, replies),
+            "models": registry, "evaluationTotal": manifest["pairs"], "policy": POLICY}
     packed = base64.b64encode(gzip.compress(json.dumps(
         data, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
     ).encode(), mtime=0)).decode()
@@ -298,6 +331,8 @@ def build(heldout, output):
     Path(target.name).replace(output)
     print(f"Built {output} with {len(pairs)} pairs and {len(discussions)} discussions.")
     print(f"Maximum log-odds reconstruction residual: {residual:.3g}.")
+    if incompatible:
+        print(f"{incompatible} prediction rows have contribution exports that failed log-odds reconstruction.")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,21 @@
 "use strict";
 
 const transitions = {
-  corrected: { label: "Corrected predictions", color: "#127365" },
+  "comparison-only": { label: "Comparison only correct", color: "#127365" },
   "both-correct": { label: "Both correct", color: "#365ba5" },
   "both-incorrect": { label: "Both incorrect", color: "#606b78" },
-  introduced: { label: "Introduced errors", color: "#ad4c3d" },
+  "reference-only": { label: "Reference only correct", color: "#ad4c3d" },
+  tie: { label: "Tie involved", color: "#796681" },
 };
+const presets = [
+  ["H2", "H3", "Linguistic vs. argumentative"],
+  ["H2", "H10", "Linguistic vs. combined"],
+  ["H3", "H10", "Argumentative vs. combined"],
+  ["H2", "H11", "Linguistic vs. compact quality model"],
+  ["H1", "H3", "Basic controls vs. argumentative"],
+  ["H2", "Latent", "Linguistic vs. latent"],
+  ["H3", "Latent", "Argumentative vs. latent"],
+];
 const regimes = { short_short: "Short–Short", mixed: "Mixed", long_long: "Long–Long" };
 const annotators = { gemini: "Gemini", gpt: "GPT" };
 const availabilityFilters = { full: "Fully successful", shared: "Shared successful run", partial: "Partially available" };
@@ -23,7 +33,6 @@ const relationshipDescriptions = {
   qualifies: "Introduces conditions or limitations",
   references: "Refers to another component",
 };
-const replyModels = { h2: "H2", h10: "H10" };
 const readable = {
   word_count: "Word count", mean_content_word_zipf: "Mean content word frequency (Zipf)",
   log1p_reply_delay_minutes: "Log reply delay (minutes)", op_cosine: "Cosine similarity to OP",
@@ -43,7 +52,6 @@ const contributionControls = {
 const pp = value => `${d3.format("+.2f")(100 * value)} pp`;
 const score = value => value == null ? "Missing" : d3.format(".5~g")(value);
 const logit = p => Math.log(p) - Math.log1p(-p);
-const delta = pair => pair.p10 - pair.p2;
 const overlaps = (left, right) => left[0] < right[1] && right[0] < left[1];
 const statusText = status => status.replaceAll("_", " ");
 const succeeded = run => run?.status === "success";
@@ -73,6 +81,15 @@ function breakdown(children) {
   return { children, value: sumContributions(children), hidden: { count: tiny.length, value: sumContributions(tiny) } };
 }
 
+function contributionDifferences(reference, comparison) {
+  return [...new Set([...Object.keys(reference), ...Object.keys(comparison)])].map(feature => {
+    const before = reference[feature] ?? null;
+    const after = comparison[feature] ?? null;
+    const source = before == null ? "comparison" : after == null ? "reference" : "shared";
+    return { feature, before, after, source, value: (after ?? 0) - (before ?? 0) };
+  });
+}
+
 function contributionHierarchy(modelTerms, linguisticFeatures, argumentativeGroups) {
   const families = new Map([
     ["controls", { label: "Length and timing", predictors: [] }],
@@ -83,17 +100,17 @@ function contributionHierarchy(modelTerms, linguisticFeatures, argumentativeGrou
   ]);
   const argumentativeFamily = new Map(["counts", "strategies", "quality"].flatMap(family =>
     argumentativeGroups[family].map(feature => [feature, family])));
-  const terms = Object.entries(modelTerms).map(([feature, [h2, h10]]) => {
-    const spline = /^(length|timing)_spline_(\d+)$/.exec(feature);
-    const original = spline ? (spline[1] === "length" ? "word_count" : "log1p_reply_delay_minutes") : feature;
-    return { feature, h2, h10, original, basisIndex: spline ? Number(spline[2]) : -1, value: h10 - (h2 ?? 0) };
+  const terms = modelTerms.map(term => {
+    const spline = /^(length|timing)_spline_(\d+)$/.exec(term.feature);
+    const original = spline ? (spline[1] === "length" ? "word_count" : "log1p_reply_delay_minutes") : term.feature;
+    return { ...term, original, basisIndex: spline ? Number(spline[2]) : -1 };
   });
 
   for (const [feature, basis] of d3.group(terms, term => term.original)) {
     const control = contributionControls[feature];
     const family = control ? "controls" : argumentativeFamily.get(feature) ?? "p6";
     if (family === "p6" && !linguisticFeatures.includes(feature)) {
-      throw new Error(`Contribution has no original predictor: ${feature}`);
+      return null;
     }
     const predictor = control ? {
       feature, label: control.label,
@@ -143,13 +160,33 @@ async function readData() {
 }
 
 function start(data) {
-  const { pairs, posts, replies, featureGroups, annotationSchedule } = data;
+  const { pairs, posts, replies, featureGroups, annotationSchedule, models } = data;
   const pairIndex = new Map(pairs.map(pair => [pair.id, pair]));
+  const registry = new Map(models.map(model => [model.id, model]));
+  const availableModels = models.filter(model => model.coverage > 0).map(model => model.id);
+  const commonPairs = pairs.filter(pair => availableModels.every(model => pair.predictions[model]));
   const state = {
-    category: "corrected", pair: data.demo.pair, feature: data.demo.feature, annotator: "gemini",
-    run: null, length: "", availability: "", discussion: "", axis: "change", hideNearZero: false,
+    reference: "H2", comparison: "H10", cohort: "overlap",
+    category: data.demo.feature ? "comparison-only" : "", pair: data.demo.pair, feature: data.demo.feature, annotator: "gemini",
+    run: null, length: "", availability: "", discussion: "", axis: "probability", hideNearZero: false,
     mode: data.demo.feature ? "feature" : "components", selection: null, relationship: "",
     replySide: "", replyModel: "compare", replyAxis: "probability", minimumError: 0, errorModel: "either",
+  };
+  if (!availableModels.includes(state.reference) || !availableModels.includes(state.comparison)) {
+    [state.reference, state.comparison] = availableModels;
+    state.category = "";
+  }
+  if (!state.comparison) throw new Error("At least two frozen models are needed for comparison.");
+  const selectedModels = () => [state.reference, state.comparison];
+  const reference = pair => pair.predictions[state.reference];
+  const comparison = pair => pair.predictions[state.comparison];
+  const modelName = id => `${id} · ${registry.get(id).label}`;
+  const delta = pair => comparison(pair).win - reference(pair).win;
+  const categoryFor = pair => {
+    const a = reference(pair).credit;
+    const b = comparison(pair).credit;
+    if (a === 0.5 || b === 0.5) return "tie";
+    return a ? (b ? "both-correct" : "reference-only") : (b ? "comparison-only" : "both-incorrect");
   };
   const title = discussion => posts[discussion].split("\n", 1)[0];
   const reply = (pair, side) => replies[pair.discussion][pair[side]];
@@ -171,18 +208,20 @@ function start(data) {
     ]));
     return {
       occurrenceId, pairId: pair.id, replyId, side, outcome, postTitle: title(pair.discussion),
-      replyKey: JSON.stringify([pair.discussion, replyId]), category: pair.category, words: source.linguistic.word_count,
+      replyKey: JSON.stringify([pair.discussion, replyId]), words: source.linguistic.word_count,
       annotationAvailability, jitter: replyJitter(occurrenceId),
-      h2: replyPrediction(isA ? pair.p2A : 1 - pair.p2A, outcome),
-      h10: replyPrediction(isA ? pair.p10A : 1 - pair.p10A, outcome),
+      models: Object.fromEntries(Object.entries(pair.predictions).map(([id, prediction]) => [
+        id, replyPrediction(isA ? prediction.a : 1 - prediction.a, outcome),
+      ])),
     };
   })]));
   const occurrencesByReply = d3.rollup([...observationsByPair.values()].flat(), rows => rows.length, row => row.replyKey);
   const winner = pair => pair.aWins ? "A" : "B";
   const pairNumber = pair => pair.id.split("#").at(-1);
   const casesByNumber = (left, right) => Number(pairNumber(left)) - Number(pairNumber(right));
-  const maxChange = Math.ceil(d3.max(pairs, pair => Math.abs(delta(pair))) * 10) / 10;
-
+  let comparable = [];
+  let counts = new Map();
+  let maxChange = 0.1;
   let visible = [];
   let visibleReplies = [];
   let scatterHover = null;
@@ -190,14 +229,22 @@ function start(data) {
   const expandedContributions = new Set();
 
   $("cohort").textContent = `Gemini-complete cohort · ${pairs.length} pairs · ${Object.keys(posts).length} discussions`;
-  const counts = d3.rollup(pairs, cases => cases.length, pair => pair.category);
-  for (const button of $("matrix").querySelectorAll("button")) {
+  for (const button of document.querySelectorAll("#matrix button, #tie-filter")) {
     const category = button.dataset.category;
     button.style.setProperty("--transition", transitions[category].color);
-    button.querySelector("span").textContent = counts.get(category);
     button.onclick = () => setFilter("category", category);
   }
   $("all-transitions").onclick = () => setFilter("category", "");
+  $("reference-model").onchange = event => changeModels(event.target.value, state.comparison);
+  $("comparison-model").onchange = event => changeModels(state.reference, event.target.value);
+  $("swap-models").onclick = () => changeModels(state.comparison, state.reference);
+  $("model-preset").onchange = event => {
+    if (event.target.value) changeModels(...event.target.value.split("/"));
+  };
+  $("evaluation-cohort").onchange = event => {
+    state.cohort = event.target.value;
+    refreshComparison();
+  };
   options($("length"), [["", "All lengths"], ...Object.entries(regimes)], state.length);
   options($("availability"), [["", "All statuses"], ...Object.entries(annotators).flatMap(([annotator, label]) =>
     Object.entries(availabilityFilters).map(([filter, description]) => [`${annotator}:${filter}`, `${label} · ${description}`]))], state.availability);
@@ -261,6 +308,125 @@ function start(data) {
     renderAnatomy();
   };
 
+  function changeModels(first, second) {
+    if (first === second || !availableModels.includes(first) || !availableModels.includes(second)) return;
+    state.reference = first;
+    state.comparison = second;
+    refreshComparison();
+  }
+
+  function refreshComparison() {
+    const selected = selectedModels();
+    $("comparison-subtitle").textContent = `Frozen held-out predictions · ${state.reference} vs. ${state.comparison}`;
+    for (const [id, current, opposite] of [
+      ["reference-model", state.reference, state.comparison], ["comparison-model", state.comparison, state.reference],
+    ]) {
+      const menu = $(id);
+      options(menu, models.map(model => [model.id, `${modelName(model.id)}${model.coverage ? "" : " · unavailable"}`]), current);
+      for (const option of menu.options) option.disabled = option.value === opposite || !registry.get(option.value).coverage;
+    }
+    const preset = $("model-preset");
+    const presetId = selected.join("/");
+    options(preset, [["", "Custom comparison"], ...presets.map(([a, b, label]) => [
+      `${a}/${b}`, `${label}${availableModels.includes(a) && availableModels.includes(b) ? "" : " · unavailable"}`,
+    ])], presets.some(([a, b]) => `${a}/${b}` === presetId) ? presetId : "");
+    for (const option of [...preset.options].slice(1)) {
+      option.disabled = !option.value.split("/").every(model => availableModels.includes(model));
+    }
+    options($("reply-model"), [["compare", `${selected.join(" and ")} side by side`],
+      ["reference", modelName(state.reference)], ["comparison", modelName(state.comparison)]], state.replyModel);
+    options($("reply-error-model"), [["either", "Either model"], ["reference", state.reference],
+      ["comparison", state.comparison]], state.errorModel);
+
+    const overlap = pairs.filter(pair => reference(pair) && comparison(pair));
+    comparable = state.cohort === "common" ? commonPairs : overlap;
+    counts = d3.rollup(comparable, cases => cases.length, categoryFor);
+    maxChange = Math.max(0.1, Math.ceil((d3.max(comparable, pair => Math.abs(delta(pair))) ?? 0) * 10) / 10);
+    const chosen = pairIndex.get(state.pair);
+    if (chosen && comparable.includes(chosen)) {
+      if (state.category && categoryFor(chosen) !== state.category) state.category = "";
+      if (pairAbsoluteError(chosen) < state.minimumError) {
+        state.minimumError = 0;
+        $("reply-error-min").value = "0";
+      }
+    }
+    if (state.category && !counts.get(state.category)) state.category = "";
+
+    const missing = pairs.length - overlap.length;
+    const fixedExcluded = overlap.length - comparable.length;
+    const fixedScope = state.cohort === "common" ? ` · common to ${availableModels.length} available models` : "";
+    $("cohort-detail").textContent = `${comparable.length} comparable of ${pairs.length} Gemini-complete held-out pairs · ` +
+      `${missing} excluded for missing selected-model predictions${fixedExcluded ? ` · ${fixedExcluded} additional common-cohort exclusions` : ""}` +
+      `${fixedScope} · ${data.evaluationTotal - pairs.length} held-out pairs outside this policy`;
+    $("matrix").setAttribute("aria-label", `${state.reference} versus ${state.comparison} prediction correctness`);
+    for (const [role, id] of [["reference", state.reference], ["comparison", state.comparison]]) {
+      $(`${role}-correct`).textContent = `${id} correct`;
+      $(`${role}-incorrect`).textContent = `${id} incorrect`;
+    }
+    for (const button of $("matrix").querySelectorAll("button")) {
+      button.querySelector("span").textContent = counts.get(button.dataset.category) ?? 0;
+      button.disabled = !counts.get(button.dataset.category);
+    }
+    const ties = counts.get("tie") ?? 0;
+    $("tie-filter").hidden = !ties;
+    $("tie-filter").textContent = `Tie involved · ${ties}`;
+    renderComparisonSummary(ties);
+    updateCases();
+  }
+
+  function renderComparisonSummary(ties) {
+    const decisive = comparable.length - ties;
+    const agreement = (counts.get("both-correct") ?? 0) + (counts.get("both-incorrect") ?? 0);
+    const firstAccuracy = d3.mean(comparable, pair => reference(pair).credit);
+    const secondAccuracy = d3.mean(comparable, pair => comparison(pair).credit);
+    const refMean = d3.mean(comparable, pair => reference(pair).win);
+    const compMean = d3.mean(comparable, pair => comparison(pair).win);
+    const centered = comparable.map(pair => [reference(pair).win - refMean, comparison(pair).win - compMean]);
+    const denominator = Math.sqrt(d3.fsum(centered, ([a]) => a * a) * d3.fsum(centered, ([, b]) => b * b));
+    const correlation = denominator ? d3.fsum(centered, ([a, b]) => a * b) / denominator : undefined;
+    const deviations = comparable.map(delta);
+    const summary = $("model-summary");
+    summary.replaceChildren();
+    const percentage = value => value == null ? "—" : percent(value);
+    const tieNote = `${ties} tie-involved pairs excluded from decision agreement. Ties earn half credit in accuracy.`;
+    for (const [label, value, hint] of [
+      [`${state.reference} only correct`, counts.get("reference-only") ?? 0],
+      [`${state.comparison} only correct`, counts.get("comparison-only") ?? 0],
+      ["Both incorrect", counts.get("both-incorrect") ?? 0],
+      ["Agreement", percentage(decisive ? agreement / decisive : undefined), tieNote],
+      ["Disagreement", percentage(decisive ? (decisive - agreement) / decisive : undefined), tieNote],
+      [`${state.reference} accuracy`, percentage(firstAccuracy), tieNote],
+      [`${state.comparison} accuracy`, percentage(secondAccuracy), tieNote],
+      ["Accuracy difference", comparable.length ? pp(secondAccuracy - firstAccuracy) : "—"],
+      ["Mean probability change", comparable.length ? pp(d3.mean(deviations)) : "—"],
+      ["Prediction correlation", correlation == null ? "—" : correlation.toFixed(3), "Pearson correlation of actual-winner pairwise win probabilities."],
+    ]) {
+      const item = element(summary, "div");
+      if (hint) item.title = hint;
+      element(item, "dt", "", label);
+      element(item, "dd", "", value);
+    }
+    const chart = $("deviation-histogram");
+    chart.replaceChildren();
+    if (!deviations.length) {
+      element(chart, "p", "empty", "No comparable predictions");
+      return;
+    }
+    const x = d3.scaleLinear([-maxChange, maxChange], [32, 310]);
+    const bins = d3.bin().domain(x.domain()).thresholds(x.ticks(16))(deviations);
+    const y = d3.scaleLinear([0, d3.max(bins, bin => bin.length)], [58, 5]);
+    const svg = d3.select(chart).append("svg").attr("viewBox", "0 0 323 82").attr("role", "img")
+      .attr("aria-label", `Distribution of ${state.comparison} minus ${state.reference} actual-winner pairwise win probabilities`);
+    svg.selectAll("rect").data(bins).join("rect").attr("x", bin => x(bin.x0) + 0.5)
+      .attr("y", bin => y(bin.length)).attr("width", bin => Math.max(0, x(bin.x1) - x(bin.x0) - 1))
+      .attr("height", bin => y(0) - y(bin.length)).attr("fill", bin => bin.x0 < 0 ? "#ad4c3d" : "#127365")
+      .append("title").text(bin => `${pp(bin.x0)} to ${pp(bin.x1)} · ${bin.length} pairs`);
+    svg.append("line").attr("class", "reference-line").attr("x1", x(0)).attr("x2", x(0)).attr("y1", 4).attr("y2", 58);
+    svg.append("g").attr("transform", "translate(32,0)").call(d3.axisLeft(y).ticks(2).tickSizeOuter(0));
+    svg.append("g").attr("transform", "translate(0,58)").call(d3.axisBottom(x).tickValues([-maxChange, 0, maxChange])
+      .tickFormat(value => value ? pp(value) : "0"));
+  }
+
   function setFilter(field, value) {
     state[field] = value;
     updateCases();
@@ -276,18 +442,19 @@ function start(data) {
 
   function pairAbsoluteError(pair) {
     // For complementary win probabilities and outcomes, both replies have the same absolute error.
-    if (state.errorModel === "h2") return 1 - pair.p2;
-    if (state.errorModel === "h10") return 1 - pair.p10;
-    return 1 - Math.min(pair.p2, pair.p10);
+    if (state.errorModel === "reference") return 1 - reference(pair).win;
+    if (state.errorModel === "comparison") return 1 - comparison(pair).win;
+    return 1 - Math.min(reference(pair).win, comparison(pair).win);
   }
 
   function updateCases() {
     for (const button of $("matrix").querySelectorAll("button")) {
       button.setAttribute("aria-pressed", button.dataset.category === state.category);
     }
+    $("tie-filter").setAttribute("aria-pressed", state.category === "tie");
     $("all-transitions").setAttribute("aria-pressed", !state.category);
     const [availabilityAnnotator, availabilityFilter] = state.availability.split(":");
-    visible = pairs.filter(pair => (!state.category || pair.category === state.category) &&
+    visible = comparable.filter(pair => (!state.category || categoryFor(pair) === state.category) &&
       (!state.length || pair.regime === state.length) && (!state.discussion || pair.discussion === state.discussion) &&
       matchesAvailability(pair, availabilityAnnotator, availabilityFilter) && pairAbsoluteError(pair) >= state.minimumError)
       .sort(casesByNumber);
@@ -299,7 +466,7 @@ function start(data) {
       state.run = null;
       state.selection = null;
     }
-    $("visible-count").textContent = `${visible.length} of ${pairs.length} pairs`;
+    $("visible-count").textContent = `${visible.length} of ${comparable.length} comparable pairs`;
     options($("case"), visible.length
       ? visible.map(pair => [pair.id, `#${pairNumber(pair)} · ${title(pair.discussion)}`])
       : [["", "No matching pairs"]], state.pair);
@@ -367,8 +534,12 @@ function start(data) {
     tip.replaceChildren();
     element(tip, "b", "", title(pair.discussion));
     const details = [
-      pair.id, `Actual Δ · A ${Number(pair.aWins)}, B ${Number(!pair.aWins)}`,
-      `Actual winner’s pairwise win probability · H2 ${percent(pair.p2)}, H10 ${percent(pair.p10)}`,
+      pair.id, `Actual winner · Reply ${winner(pair)} (${pair[winner(pair).toLowerCase()]})`,
+      ...selectedModels().map(model => {
+        const prediction = pair.predictions[model];
+        const result = prediction.side ? `predicts Reply ${prediction.side.toUpperCase()} (${pair[prediction.side]})` : "tie at 50%";
+        return `${modelName(model)} · ${percent(prediction.win)} actual-winner pairwise win · ${result}`;
+      }),
       `Change · ${pp(delta(pair))}`, `A ${a} words · B ${b} words · ${regimes[pair.regime]}`,
     ];
     for (const detail of details) element(tip, "span", "", detail);
@@ -399,6 +570,21 @@ function start(data) {
     const svg = d3.select(container).append("svg").attr("class", "scatter-svg")
       .attr("viewBox", `0 0 ${width} ${height}`).attr("role", "group")
       .attr("aria-label", "Held-out cases by the actual winner’s pairwise win probability. Use the selected pair menu to navigate cases.");
+    const quadrants = [
+      { key: "comparison-only", lowX: 0, lowY: 0.5, label: `${state.comparison} only` },
+      { key: "both-correct", lowX: 0.5, lowY: 0.5, label: "Both correct" },
+      { key: "both-incorrect", lowX: 0, lowY: 0, label: "Both incorrect" },
+      { key: "reference-only", lowX: 0.5, lowY: 0, label: `${state.reference} only` },
+    ];
+    if (probability) {
+      svg.append("g").selectAll("rect").data(quadrants).join("rect")
+        .attr("class", "case-quadrant").attr("data-category", row => row.key)
+        .attr("x", row => x(row.lowX)).attr("width", x(0.5) - x(0))
+        .attr("y", row => y(row.lowY + 0.5)).attr("height", y(0) - y(0.5))
+        .attr("fill", row => transitions[row.key].color)
+        .attr("fill-opacity", row => row.key === state.category ? 0.11 : 0.045)
+        .on("click", (_, row) => { if (counts.get(row.key)) setFilter("category", row.key); });
+    }
     svg.append("g").attr("class", "grid").attr("transform", `translate(${margin.left},0)`)
       .call(d3.axisLeft(y).ticks(4).tickSize(-(width - margin.left - margin.right)).tickFormat(""));
     const line = (x1, y1, x2, y2) => svg.append("line").attr("class", "reference-line")
@@ -415,10 +601,10 @@ function start(data) {
       .call(d3.axisLeft(y).ticks(4).tickSizeOuter(0).tickFormat(d3.format(".0%")));
     svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
       .attr("x", (margin.left + width - margin.right) / 2).attr("y", height - 5)
-      .text(probability ? "H2 pairwise win probability" : "Change in pairwise win probability (H10 − H2)");
+      .text(probability ? `${state.reference} pairwise win probability` : `Pairwise probability change (${state.comparison} − ${state.reference})`);
     svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
       .attr("transform", `translate(13,${(y(0) + y(1)) / 2}) rotate(-90)`)
-      .text("H10 pairwise win probability");
+      .text(`${state.comparison} pairwise win probability`);
     if (!visible.length) {
       svg.append("text").attr("text-anchor", "middle").attr("x", (margin.left + width - margin.right) / 2)
         .attr("y", y(0.62)).text("No pairs match these filters");
@@ -428,11 +614,16 @@ function start(data) {
       .attr("class", "case-dot").attr("role", "button")
       .attr("aria-label", pair => `Pair ${pairNumber(pair)}, ${title(pair.discussion)}, ${pp(delta(pair))}`)
       .attr("data-pair", pair => pair.id)
-      .attr("cx", pair => x(probability ? pair.p2 : delta(pair))).attr("cy", pair => y(pair.p10))
-      .attr("fill", pair => transitions[pair.category].color)
+      .attr("cx", pair => x(probability ? reference(pair).win : delta(pair))).attr("cy", pair => y(comparison(pair).win))
+      .attr("fill", pair => transitions[categoryFor(pair)].color)
       .on("pointerenter pointermove focus", showTip)
       .on("pointerleave blur", () => { $("scatter-tip").hidden = true; highlightScatter(null); });
     activate(dots, (_, pair) => selectPair(pair.id));
+    if (probability) {
+      svg.append("g").attr("class", "case-quadrant-labels").selectAll("text").data(quadrants).join("text")
+        .attr("x", row => x(row.lowX + 0.25)).attr("y", row => row.lowY ? y(1) + 12 : y(0) - 6)
+        .attr("text-anchor", "middle").text(row => `${row.label} · ${counts.get(row.key) ?? 0}`);
+    }
     updatePoints();
   }
 
@@ -456,11 +647,11 @@ function start(data) {
     element(tip, "span", "", row.pairId);
     const count = occurrencesByReply.get(row.replyKey);
     element(tip, "span", "", `Reply ${row.side.toUpperCase()} · ${row.replyId} · ${count} ${count === 1 ? "occurrence" : "occurrences"} in cohort`);
-    element(tip, "span", "", `Actual delta ${row.outcome} · ${row.words} words · ${transitions[row.category].label}`);
-    for (const [model, name] of Object.entries(replyModels)) {
-      const { probability, predicted, error } = row[model];
+    element(tip, "span", "", `Actual delta ${row.outcome} · ${row.words} words · ${transitions[categoryFor(pairIndex.get(row.pairId))].label}`);
+    for (const model of selectedModels()) {
+      const { probability, predicted, error } = row.models[model];
       const classification = predicted == null ? "tie" : `class ${predicted}`;
-      element(tip, "span", "", `${name} pairwise win ${percent(probability)} · ${classification} · error ${pp(error)}`);
+      element(tip, "span", "", `${model} pairwise win ${percent(probability)} · ${classification} · error ${pp(error)}`);
     }
     const coverage = Object.entries(row.annotationAvailability)
       .map(([name, runs]) => `${annotators[name]} ${runs.successful}/${runs.scheduled}`).join(" · ");
@@ -474,7 +665,7 @@ function start(data) {
     if (scatterHover?.side) highlightScatter(null);
     const container = $("reply-scatter");
     if (!container.clientWidth) return;
-    const models = state.replyModel === "compare" ? Object.keys(replyModels) : [state.replyModel];
+    const models = state.replyModel === "compare" ? selectedModels() : [state[state.replyModel]];
     const errorAxis = state.replyAxis === "error";
     $("reply-axis-note").textContent = errorAxis
       ? "Signed error = pairwise win probability − actual delta."
@@ -489,7 +680,7 @@ function start(data) {
   function drawReplyPlot(container, model, errorAxis) {
     const chart = element(container, "div", "reply-chart");
     chart.dataset.model = model;
-    element(chart, "h3", "", replyModels[model]);
+    element(chart, "h3", "", modelName(model));
     const frame = element(chart, "div", "reply-frame");
     const { clientWidth: width, clientHeight: height } = frame;
     const plot = { left: 64, right: width - 13, top: 10, bottom: height - 39 };
@@ -499,7 +690,7 @@ function start(data) {
     const atProbability = (p, outcome) => y(errorAxis ? p - outcome : p);
     const svg = d3.select(frame).append("svg").attr("class", "scatter-svg")
       .attr("viewBox", `0 0 ${width} ${height}`).attr("role", "group")
-      .attr("aria-label", `${replyModels[model]} ${errorAxis ? "signed prediction error" : "pairwise win probability"} by actual delta outcome`);
+      .attr("aria-label", `${model} ${errorAxis ? "signed prediction error" : "pairwise win probability"} by actual delta outcome`);
 
     svg.append("g").attr("class", "grid").attr("transform", `translate(${plot.left},0)`)
       .call(d3.axisLeft(y).ticks(4).tickSize(-(plot.right - plot.left)).tickFormat(""));
@@ -530,10 +721,10 @@ function start(data) {
 
     const dots = svg.append("g").selectAll("circle").data(visibleReplies, row => row.occurrenceId).join("circle")
       .attr("class", "reply-dot").attr("role", "button").attr("data-occurrence", row => row.occurrenceId)
-      .attr("aria-label", row => `Reply ${row.side.toUpperCase()} ${row.replyId}, ${row.postTitle}, ${replyModels[model]} pairwise win ${percent(row[model].probability)}`)
+      .attr("aria-label", row => `Reply ${row.side.toUpperCase()} ${row.replyId}, ${row.postTitle}, ${model} pairwise win ${percent(row.models[model].probability)}`)
       .attr("cx", row => center(row.outcome) + row.jitter * x.bandwidth() * 0.41)
-      .attr("cy", row => y(errorAxis ? row[model].error : row[model].probability))
-      .attr("fill", row => row[model].correct == null ? "#606b78" : row[model].correct ? "#11745d" : "#ae4639")
+      .attr("cy", row => y(errorAxis ? row.models[model].error : row.models[model].probability))
+      .attr("fill", row => row.models[model].correct == null ? "#606b78" : row.models[model].correct ? "#11745d" : "#ae4639")
       .on("pointerenter pointermove focus", showReplyTip)
       .on("pointerleave blur", () => { $("reply-tip").hidden = true; highlightScatter(null); });
     activate(dots, (_, row) => selectPair(row.pairId, row.side));
@@ -1011,7 +1202,8 @@ function start(data) {
     panel.hidden = !aggregate;
     if (!aggregate) return;
 
-    const heading = element(panel, "h3", "", `${featureLabel(feature)} · H10 feature provenance`);
+    const usedBy = selectedModels().filter(model => pair.predictions[model].terms?.[feature] != null);
+    const heading = element(panel, "h3", "", `${featureLabel(feature)} · Gemini feature provenance`);
     heading.id = "feature-provenance-heading";
     panel.setAttribute("aria-labelledby", heading.id);
     const summary = element(panel, "p", "provenance-summary muted");
@@ -1036,13 +1228,14 @@ function start(data) {
         const included = slot.annotator === "gemini" && aggregate[side].runs.includes(slot.number);
         const value = observation?.value;
         const cell = element(row, "td", "", score(value));
-        cell.dataset.inH10 = String(included);
+        cell.dataset.inAggregate = String(included);
         if (value == null) {
           const reason = observation ? featureLabel(observation.status) : succeeded(run) ? "No feature score" : annotationStatus(run);
           element(cell, "small", "", reason);
           continue;
         }
-        element(cell, "small", "", `${value === 0 ? "Valid zero · " : ""}${included ? "Used in H10 mean" : "Comparison score"}`);
+        const usage = usedBy.length ? `Used by ${usedBy.join(" and ")}` : "Included in Gemini mean";
+        element(cell, "small", "", `${value === 0 ? "Valid zero · " : ""}${included ? usage : "Comparison score"}`);
         const links = placed ? `${placed} source link${placed === 1 ? "" : "s"}` : "No located evidence";
         element(cell, "small", "", links + (unplaced ? ` · ${unplaced} without a unique offset` : ""));
       }
@@ -1062,8 +1255,8 @@ function start(data) {
       element(row, "td", "", score(b[feature]));
     }
     const labels = views.map(view => `${view.side.toUpperCase()} · ${annotators[view.annotator]}${view.number == null ? "" : ` ${view.number}`}`);
-    const argumentative = makeTable(container, "Argumentative features · H10 means use valid Gemini runs",
-      ["Feature", "A · H10 mean", "B · H10 mean", ...labels]);
+    const argumentative = makeTable(container, "Argumentative features · Means use valid Gemini runs",
+      ["Feature", "A · Gemini mean", "B · Gemini mean", ...labels]);
     for (const feature of [...featureGroups.all].sort()) {
       const row = element(argumentative, "tr");
       const head = element(row, "th");
@@ -1109,7 +1302,10 @@ function start(data) {
     }
     prediction.replaceChildren();
     contributions.replaceChildren();
-    $("hide-near-zero").disabled = !pair;
+    const sources = $("decomp-sources");
+    sources.replaceChildren();
+    sources.hidden = true;
+    $("hide-near-zero").disabled = true;
     const check = $("decomp-check");
     check.textContent = "";
     delete check.dataset.verified;
@@ -1119,22 +1315,41 @@ function start(data) {
     }
     element(prediction, "p", "muted prediction-orientation", "Pairwise win probability for the actual winner");
     const metrics = element(prediction, "div", "prediction-metrics");
-    const change = logit(pair.p10) - logit(pair.p2);
+    const before = reference(pair);
+    const after = comparison(pair);
+    const change = logit(after.win) - logit(before.win);
+    const outcome = prediction => prediction.side ? `Predicts Reply ${prediction.side.toUpperCase()}` : "Tie at 50%";
     for (const [label, value, detail] of [
-      ["H2 · Baseline", precisePercent(pair.p2), `Predicts ${pair.p2 > 0.5 ? winner(pair) : pair.aWins ? "B" : "A"}`],
-      ["H10 · Augmented", precisePercent(pair.p10), `Predicts ${pair.p10 > 0.5 ? winner(pair) : pair.aWins ? "B" : "A"}`],
-      ["H10 − H2", `${signed(100 * delta(pair))} pp`, `${signed(change)} log-odds`],
+      [`${state.reference} · Reference`, precisePercent(before.win), outcome(before)],
+      [`${state.comparison} · Comparison`, precisePercent(after.win), outcome(after)],
+      [`${state.comparison} − ${state.reference}`, `${signed(100 * delta(pair))} pp`, Number.isFinite(change) ? `${signed(change)} log-odds` : ""],
     ]) {
       const metric = element(metrics, "div", "prediction-metric");
       element(metric, "span", "muted", label);
       element(metric, "strong", "", value);
       element(metric, "span", "muted", detail);
     }
-    const { families, rawTotal } = contributionHierarchy(pair.terms, Object.keys(reply(pair, "a").linguistic), featureGroups);
+    const terms = before.terms && after.terms ? contributionDifferences(before.terms, after.terms) : null;
+    const hierarchy = terms && contributionHierarchy(terms, Object.keys(reply(pair, "a").linguistic), featureGroups);
+    if (!hierarchy || !Number.isFinite(change)) {
+      check.textContent = "Exact feature decomposition unavailable for this model pair.";
+      return;
+    }
+    const { families, rawTotal } = hierarchy;
     const familyTotal = sumContributions(families);
-    const verified = Math.abs(familyTotal - rawTotal) <= data.tolerance && Math.abs(familyTotal - change) <= data.tolerance;
+    const labels = { shared: "Shared features", comparison: `${state.comparison}-only terms`, reference: `${state.reference}-only terms removed` };
+    const subtotals = Object.keys(labels).map(source => sumContributions(terms.filter(term => term.source === source)));
+    const verified = Math.abs(familyTotal - rawTotal) <= data.tolerance && Math.abs(familyTotal - change) <= data.tolerance &&
+      Math.abs(d3.fsum(subtotals) - familyTotal) <= data.tolerance;
     check.dataset.verified = String(verified);
     check.textContent = `Σ families ${signed(familyTotal)} · Actual Δ ${signed(change)} log-odds · ${verified ? "Verified" : "Mismatch"}`;
+    Object.values(labels).forEach((label, index) => {
+      const item = element(sources, "div");
+      element(item, "dt", "", label);
+      element(item, "dd", "", signed(subtotals[index]));
+    });
+    sources.hidden = false;
+    $("hide-near-zero").disabled = false;
 
     const scaleRows = families.flatMap(family => [family, family.hidden, ...family.children.flatMap(predictor =>
       predictor.children ? [predictor, predictor.hidden, ...predictor.children] : [predictor])]);
@@ -1142,7 +1357,7 @@ function start(data) {
     const x = d3.scaleLinear([-maximum, maximum], [1, 99]);
 
     function drawTerm(parent, item, level, tag, className = "") {
-      const { label, value, feature, h2, h10 } = item;
+      const { label, value, feature, before, after, source } = item;
       const row = element(parent, tag, `term-row level-${level}`);
       if (className) row.classList.add(className);
       const interactive = tag === "button";
@@ -1151,9 +1366,9 @@ function start(data) {
         row.dataset.feature = feature;
         row.onclick = () => selectFeature(feature, true);
       }
-      if (h10 != null) {
-        const baseline = h2 == null ? "absent" : signed(h2);
-        row.title = `H2 ${baseline} · H10 ${signed(h10)} · Change ${signed(value)} log-odds`;
+      if (source) {
+        row.title = `${labels[source]} · ${state.reference} ${before == null ? "absent" : signed(before)} · ` +
+          `${state.comparison} ${after == null ? "absent" : signed(after)} · Change ${signed(value)} log-odds`;
       } else {
         row.title = `Subtotal ${signed(value)} log-odds`;
       }
@@ -1177,7 +1392,7 @@ function start(data) {
         if (child.children) {
           drawBreakdown(details, child, child.feature, level + 1, "term-predictor");
         } else {
-          drawTerm(details, child, level + 1, child.h2 == null ? "button" : "div");
+          drawTerm(details, child, level + 1, Object.hasOwn(pair.argument, child.feature) ? "button" : "div");
         }
       }
       if (state.hideNearZero && item.hidden.count) {
@@ -1187,14 +1402,16 @@ function start(data) {
       }
     }
 
-    for (const family of families) drawBreakdown(contributions, family, family.id, 0, "term-family");
+    for (const family of families.filter(item => item.children.length)) {
+      drawBreakdown(contributions, family, family.id, 0, "term-family");
+    }
     contributions.scrollTop = scrollTop;
     markContributions();
   }
 
   $("load-status").hidden = true;
   $("workspace").hidden = false;
-  updateCases();
+  refreshComparison();
   const resize = new ResizeObserver(() => {
     renderScatter();
     renderReplyScatter();

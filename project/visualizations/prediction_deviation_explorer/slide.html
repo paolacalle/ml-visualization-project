@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prediction Disagreement Explorer</title>
+  <title>Multi-Model Comparison Explorer</title>
   <!-- D3_LICENSE -->
   <style><!-- CSS --></style>
 </head>
@@ -11,29 +11,51 @@
 <main>
   <header class="masthead">
     <div>
-      <h1>Prediction Disagreement Explorer</h1>
-      <p>Frozen held-out predictions · H2 linguistic baseline vs. H10 with argumentative features</p>
+      <h1>Multi-Model Comparison Explorer</h1>
+      <p id="comparison-subtitle">Frozen held-out predictions</p>
     </div>
     <p class="cohort" id="cohort"></p>
   </header>
   <p id="load-status" role="status">Loading the frozen held-out data…</p>
 
   <div id="workspace" hidden>
+    <section class="panel comparison-panel" aria-labelledby="model-heading">
+      <div class="panel-head"><h2 id="model-heading">Model comparison</h2></div>
+      <div class="controls comparison-controls">
+        <label>Reference model <select id="reference-model"></select></label>
+        <label>Comparison model <select id="comparison-model"></select></label>
+        <button id="swap-models" type="button">Swap models</button>
+        <label>Comparison preset <select id="model-preset"></select></label>
+        <label>Evaluation cohort <select id="evaluation-cohort">
+          <option value="overlap">Selected models’ overlap</option>
+          <option value="common">Fixed common cohort</option>
+        </select></label>
+      </div>
+      <p class="muted cohort-detail" id="cohort-detail" role="status"></p>
+      <div class="comparison-summary">
+        <dl class="summary-metrics" id="model-summary"></dl>
+        <div class="deviation-distribution">
+          <h3>Prediction deviation distribution</h3>
+          <div id="deviation-histogram"></div>
+        </div>
+      </div>
+    </section>
     <div class="overview">
       <section class="panel transitions" aria-labelledby="transitions-heading">
         <div class="panel-head">
           <h2 id="transitions-heading">Prediction transitions</h2>
           <button type="button" id="all-transitions">Show all</button>
         </div>
-        <div class="matrix" id="matrix" role="group" aria-label="H2 versus H10 prediction correctness">
-          <span></span><span class="matrix-label">H10 correct</span><span class="matrix-label">H10 incorrect</span>
-          <span class="matrix-label matrix-row">H2 incorrect</span>
-          <button type="button" class="quadrant" data-category="corrected"> <span></span> Corrected predictions</button>
-          <button type="button" class="quadrant" data-category="both-incorrect"> <span></span> Both incorrect</button>
-          <span class="matrix-label matrix-row">H2 correct</span>
-          <button type="button" class="quadrant" data-category="both-correct"> <span></span> Both correct</button>
-          <button type="button" class="quadrant" data-category="introduced"> <span></span> Introduced errors</button>
+        <div class="matrix" id="matrix" role="group">
+          <span></span><span class="matrix-label" id="comparison-correct"></span><span class="matrix-label" id="comparison-incorrect"></span>
+          <span class="matrix-label matrix-row" id="reference-incorrect"></span>
+          <button type="button" class="quadrant" data-category="comparison-only"><span></span> Comparison only</button>
+          <button type="button" class="quadrant" data-category="both-incorrect"><span></span> Both incorrect</button>
+          <span class="matrix-label matrix-row" id="reference-correct"></span>
+          <button type="button" class="quadrant" data-category="both-correct"><span></span> Both correct</button>
+          <button type="button" class="quadrant" data-category="reference-only"><span></span> Reference only</button>
         </div>
+        <button type="button" class="tie-filter" id="tie-filter" data-category="tie" hidden></button>
       </section>
       <section class="panel scatter-panel" aria-labelledby="scatter-heading">
         <div class="panel-head">
@@ -43,8 +65,8 @@
         <div class="controls scatter-controls">
           <label>Horizontal axis
             <select id="axis">
-              <option value="change">Pairwise probability change (H10 − H2)</option>
-              <option value="probability">H2 pairwise win probability</option>
+              <option value="probability">Reference pairwise win probability</option>
+              <option value="change">Pairwise probability change</option>
             </select>
           </label>
           <label>Length regime <select id="length"></select></label>
@@ -64,21 +86,13 @@
         <span class="muted metric-count" id="reply-count" role="status"></span>
       </div>
       <div class="controls">
-        <label>Models <select id="reply-model">
-          <option value="compare">H2 and H10 side by side</option>
-          <option value="h2">H2</option>
-          <option value="h10">H10</option>
-        </select></label>
+        <label>Models <select id="reply-model"></select></label>
         <label>Vertical axis <select id="reply-axis">
           <option value="probability">Pairwise win probability</option>
           <option value="error">Signed prediction error</option>
         </select></label>
         <label>Minimum absolute error <select id="reply-error-min"></select></label>
-        <label>Error model <select id="reply-error-model">
-          <option value="either">Either model</option>
-          <option value="h2">H2</option>
-          <option value="h10">H10</option>
-        </select></label>
+        <label>Error model <select id="reply-error-model"></select></label>
       </div>
       <div class="reply-key muted">
         <span class="reply-correct">Correct</span><span class="reply-incorrect">Incorrect</span>
@@ -134,6 +148,7 @@
           <span>Hide near-zero details <span class="muted" id="near-zero-threshold"></span></span>
         </label>
         <p class="muted" id="decomp-check"></p>
+        <dl id="decomp-sources" class="decomp-sources" hidden></dl>
         <div id="contributions"></div>
         <p class="muted model-note">Contributions describe the fitted models’ log-odds for the actual winner. They do not estimate causal effects.</p>
       </section>
