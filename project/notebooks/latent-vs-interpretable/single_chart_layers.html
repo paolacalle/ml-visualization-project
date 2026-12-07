@@ -1,0 +1,69 @@
+  <h1>Where does each named concept live inside the LLM?</h1>
+  <p class="sub">Qwen2.5-1.5B reads each Change My View reply and, at each of its 28 layers, summarises it as 1,536 unnamed numbers.
+  A <b>probe</b> is a simple linear formula (a ridge regression) that tries to recover one <b>named feature</b> of the reply (how
+  many questions it asks, how polite it is, …) from those numbers at one layer. It is fitted on some replies and tested on others
+  from different threads. Its score, <b>R²</b>, is the share of the feature's variation the probe recovers: <b>0</b> = the
+  feature cannot be read out of the model at that layer, <b>1</b> = it can be read out perfectly. Low values for features scored by
+  small models (politeness, toxicity, rhetoric, fallacies) can also mean the feature itself is noisy.</p>
+  <p class="note"><b>Raw</b>: all replies as they are. <b>Controlled</b>: replies compared within the same thread, with length,
+  time since the post and reply depth removed from both the model's numbers and the feature, so length can't do the work.
+  ▲ marks each feature's best layer; the right column gives its R² there. Hover a cell for the feature's definition.</p>
+  <div class="tabs" id="variant"><span class="lbl">Control</span></div>
+  <div id="scale"></div>
+  <div id="chart" style="overflow-x:auto"></div>
+<script>
+const STOPS = matchMedia('(prefers-color-scheme: dark)').matches
+  ? ['#1f2833', '#21426b', '#2766b0', '#4f95e6', '#9dc8f7', '#e2effd']
+  : ['#f4f8fd', '#cfe2f9', '#8dbcf0', '#4a90e2', '#1f62b8', '#0e3d7e'];
+function ramp(t) {
+  t = Math.max(0, Math.min(1, t)) * (STOPS.length - 1); const i = Math.min(STOPS.length - 2, Math.floor(t));
+  return mix(STOPS[i], STOPS[i + 1], t - i);
+}
+let V = 'raw';
+tabs('variant', [['raw', 'Raw'], ['within_resid', 'Controlled']], V, v => { V = v; draw(); });
+(function scale() {
+  const W = 360, H = 46, x0 = 30, w = 300, svg = sv('svg', {width: W, height: H, role: 'img', 'aria-label': 'Color scale for R²'});
+  const defs = sv('defs'), g = sv('linearGradient', {id: 'rg'});
+  for (let i = 0; i <= 20; i++) g.append(sv('stop', {offset: `${i * 5}%`, 'stop-color': ramp(i / 20)}));
+  defs.append(g); svg.append(defs);
+  svg.append(sv('text', {x: 0, y: 23, class: 'sec'}, 'R²'));
+  svg.append(sv('rect', {x: x0, y: 12, width: w, height: 14, rx: 2, fill: 'url(#rg)'}));
+  for (let t = 0; t <= 1.0001; t += 0.2) {
+    svg.append(sv('line', {x1: x0 + t * w, x2: x0 + t * w, y1: 26, y2: 31, class: 'axis'}));
+    svg.append(sv('text', {x: x0 + t * w, y: 43, 'text-anchor': 'middle', class: 'sec'}, t.toFixed(1)));
+  }
+  svg.append(sv('text', {x: x0, y: 8, class: 'sec', 'font-size': 10}, 'not readable'));
+  svg.append(sv('text', {x: x0 + w, y: 8, 'text-anchor': 'end', class: 'sec', 'font-size': 10}, 'perfectly readable'));
+  document.getElementById('scale').append(svg);
+})();
+function draw() {
+  const rows = D.probe.filter(r => r.variant === V && r.r2 != null && D.family[r.feature]);
+  const layers = [...new Set(rows.map(r => r.layer))].sort((a, b) => a - b);
+  const byF = {}; rows.forEach(r => (byF[r.feature] ??= {})[r.layer] = r.r2);
+  const best = f => Math.max(...Object.values(byF[f]));
+  const feats = Object.keys(byF).sort((a, b) => famOrder(a) - famOrder(b) || best(b) - best(a));
+  const cw = 56, ch = 17, lw = 230, gw = 190, top = 28;
+  const svg = sv('svg', {width: lw + gw + cw * layers.length + 60, height: top + ch * feats.length + 8, role: 'img', 'aria-label': 'Probe R² by named feature and LLM layer'});
+  layers.forEach((L, j) => svg.append(sv('text', {x: lw + gw + j * cw + cw / 2, y: 16, 'text-anchor': 'middle', class: 'sec'}, 'Layer ' + L)));
+  svg.append(sv('text', {x: lw + gw + layers.length * cw + 8, y: 16, class: 'sec'}, 'best'));
+  let prev = null;
+  feats.forEach((f, i) => { const y = top + i * ch;
+    if (FAM(f) !== prev) {
+      if (prev) svg.append(sv('line', {x1: 0, x2: lw + gw + cw * layers.length, y1: y, y2: y, class: 'grid'}));
+      const t = sv('text', {x: 0, y: y + 13, 'font-weight': 600}, FAM(f));
+      t.addEventListener('mousemove', ev => showTip(`<b>${esc(FAM(f))}</b><br><span class="k">${esc(D.families.find(x => x.name === FAM(f)).blurb)}</span>`, ev));
+      t.addEventListener('mouseleave', hideTip); svg.append(t); prev = FAM(f); }
+    svg.append(sv('text', {x: lw + gw - 8, y: y + 13, 'text-anchor': 'end'}, LAB(f)));
+    const bL = layers.reduce((a, L) => byF[f][L] > byF[f][a] ? L : a, layers[0]);
+    layers.forEach((L, j) => { const v = byF[f][L];
+      const r = sv('rect', {x: lw + gw + j * cw + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 2, fill: ramp(v)});
+      r.addEventListener('mousemove', ev => showTip(featTip(f) + `<br>layer ${L}, ${VLAB[V].toLowerCase()}: R² <b>${fmt(v)}</b>${L === bL ? ' (best layer)' : ''}`, ev));
+      r.addEventListener('mouseleave', hideTip); svg.append(r);
+      if (L === bL) { const t = sv('text', {x: lw + gw + j * cw + cw / 2, y: y + 13, 'text-anchor': 'middle', 'font-size': 9,
+        fill: (STOPS[0] === '#1f2833' ? v < 0.6 : v > 0.55) ? '#ffffff' : '#191919'}, '▲'); t.style.pointerEvents = 'none'; svg.append(t); } });
+    svg.append(sv('text', {x: lw + gw + layers.length * cw + 8, y: y + 13, class: 'sec'}, fmt(best(f))));
+  });
+  document.getElementById('chart').replaceChildren(svg);
+}
+draw();
+</script>

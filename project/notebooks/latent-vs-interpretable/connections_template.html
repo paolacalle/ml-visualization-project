@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How an LLM's hidden features connect to features we can name</title>
+<style>
+  :root { color-scheme: light dark; }
+  .viz-root {
+    --surface-1:#ffffff; --surface-2:#f6f6f6; --text-primary:#191919; --text-secondary:#666666;
+    --grid:#e4e4e4; --axis:#b8b8b8; --tip-bg:#ffffff; --tip-border:#8a8a8a;
+    --s1:#257de0; --s2:#f47230; --s3:#00b894;
+    --pos:#257de0; --neg:#ec4647; --mid:#efefef; --null:#c4c4c4;
+    --seq-lo:#eef5fe; --seq-hi:#0e3d7e;
+    background:var(--surface-1); color:var(--text-primary);
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root {
+      --surface-1:#191919; --surface-2:#222222; --text-primary:#efefef; --text-secondary:#9c9c9c;
+      --grid:#2e2e2e; --axis:#555555; --tip-bg:#2c2c2c; --tip-border:#7a7a7a;
+      --s1:#338ced; --s2:#e76624; --s3:#00a888;
+      --pos:#338ced; --neg:#eb6263; --mid:#383838; --null:#4a4a4a;
+      --seq-lo:#1f2833; --seq-hi:#9dc8f7;
+    }
+  }
+  body { margin:0; font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#fff; }
+  @media (prefers-color-scheme: dark) { body { background:#191919; } }
+  .viz-root { padding:32px 40px 64px; max-width:1320px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 4px; font-weight:650; }
+  h2 { font-size:18px; margin:48px 0 4px; font-weight:650; padding-top:16px; border-top:1px solid var(--grid); }
+  h3 { font-size:15px; margin:24px 0 4px; font-weight:650; }
+  p.sub, .note { color:var(--text-secondary); margin:0 0 12px; max-width:900px; }
+  .note b, p.sub b { color:var(--text-primary); }
+  .tiles { display:flex; gap:14px; flex-wrap:wrap; margin:18px 0 0; }
+  .tile { background:var(--surface-2); border-radius:8px; padding:10px 16px; min-width:170px; }
+  .tile b { display:block; font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .tile span { color:var(--text-secondary); font-size:12px; }
+  svg text { fill:var(--text-primary); font-size:12px; }
+  svg .sec { fill:var(--text-secondary); }
+  svg .grid { stroke:var(--grid); }
+  svg .axis { stroke:var(--axis); }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 6px; align-items:center; }
+  .tabs .lbl { font-size:12px; color:var(--text-secondary); margin-right:4px; }
+  .tab { font:inherit; font-size:12px; border:1px solid var(--axis); background:var(--surface-1); color:var(--text-primary);
+         padding:4px 11px; border-radius:999px; cursor:pointer; }
+  .tab:hover { background:var(--surface-2); }
+  .tab[aria-pressed="true"] { background:var(--text-primary); color:var(--surface-1); border-color:var(--text-primary); }
+  select { font:inherit; font-size:12px; padding:3px 6px; border-radius:6px; border:1px solid var(--axis);
+           background:var(--surface-1); color:var(--text-primary); }
+  .legend { display:flex; align-items:center; gap:14px; margin:4px 0 8px; font-size:12px; color:var(--text-secondary); flex-wrap:wrap; }
+  .legend i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:5px; }
+  .legend .dot { width:9px; height:9px; border-radius:50%; }
+  .legend .ring { width:7px; height:7px; border-radius:50%; background:none !important; border:2px solid var(--s2); }
+  .ramp { width:200px; height:10px; border-radius:2px; display:inline-block; vertical-align:middle; }
+  .row2 { display:flex; gap:32px; flex-wrap:wrap; align-items:flex-start; }
+  #tip { position:fixed; pointer-events:none; background:var(--tip-bg); color:var(--text-primary); border:1px solid var(--tip-border);
+         border-radius:6px; padding:8px 11px; font-size:13px; line-height:1.45; box-shadow:0 4px 16px rgba(0,0,0,.35);
+         display:none; z-index:2147483647; max-width:360px; }
+  #tip .k { color:var(--text-secondary); }
+  details { margin-top:10px; } summary { cursor:pointer; color:var(--text-secondary); font-size:13px; }
+  table { border-collapse:collapse; margin-top:8px; font-size:12px; font-variant-numeric:tabular-nums; }
+  th, td { padding:4px 14px 4px 0; text-align:left; border-bottom:1px solid var(--grid); vertical-align:top; }
+  th { font-weight:600; }
+  td.nw, .tab { white-space:nowrap; }
+  .chip { display:inline-block; font-size:11px; padding:1px 7px; border-radius:999px; background:var(--surface-2); margin:1px 3px 1px 0; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr)); gap:16px; margin-top:12px; }
+  .card { background:var(--surface-2); border-radius:8px; padding:12px 14px; }
+  .card .meta { font-size:12px; color:var(--text-secondary); margin-bottom:6px; }
+  .card .meta b { color:var(--text-primary); }
+  .card .txt { font-size:12.5px; line-height:1.6; white-space:pre-wrap; max-height:260px; overflow:auto; }
+  .badge { display:inline-block; font-size:11px; font-weight:600; padding:0 7px; border-radius:999px; border:1px solid var(--axis); }
+  .badge.d { border-color:var(--pos); }
+  canvas { display:block; border-radius:6px; background:var(--surface-1); cursor:crosshair; }
+  .colhead { display:flex; gap:20px; }
+  .colhead > div { flex:1; min-width:0; }
+  .primer { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; margin-top:12px; }
+  .pcard { background:var(--surface-2); border-radius:10px; padding:14px 18px; position:relative; }
+  .pcard h3 { margin:0 0 6px; } .pcard p { margin:0 0 8px; color:var(--text-secondary); font-size:13.5px; } .pcard p b { color:var(--text-primary); }
+  .pnum { position:absolute; top:12px; right:16px; font-size:22px; font-weight:700; color:var(--axis); }
+  .callout { border-left:3px solid var(--s1); background:var(--surface-2); padding:10px 16px; border-radius:0 8px 8px 0; margin:16px 0 0; max-width:1000px; font-size:13.5px; }
+  .multiples { display:flex; flex-wrap:wrap; gap:10px 18px; margin:10px 0 6px; }
+  span.pos { color:var(--pos); font-weight:600; } span.neg { color:var(--neg); font-weight:600; }
+  .take { display:grid; grid-template-columns:repeat(auto-fill, minmax(380px, 1fr)); gap:14px; margin-top:10px; }
+  .take div { background:var(--surface-2); border-radius:10px; padding:12px 16px; font-size:13.5px; }
+  .take b.h { display:block; font-size:15px; margin-bottom:4px; }
+  #schema { margin-top:18px; }
+</style>
+
+</head>
+<body>
+<div class="viz-root" id="root">
+  <h1>How an LLM's hidden features connect to features we can name</h1>
+  <p class="sub">Change My View (CMV) is a Reddit forum where people post an opinion and invite others to change it. When a reply succeeds,
+  the original poster awards it a <b>delta (Δ)</b>. This page looks at <span id="n"></span> replies of more than 100 words and asks how the
+  internal representation of a language model (<b>Qwen2.5-1.5B</b>) relates to <b>57 properties of a comment we can measure and name</b>
+  (questions, politeness, citing sources, …), and which of those connections matter for winning a delta.</p>
+
+  <h2>0. The three ideas this page uses</h2>
+  <div class="primer">
+    <div class="pcard"><div class="pnum">1</div><h3>Named features</h3>
+      <p>Properties of a comment that a person can define and check: <i>how many questions does it ask, does it cite a source,
+      how polite is it.</i> Some are counted with simple rules, some are scored by small specialised models. We group the 57 features into
+      10 concept families:</p><div id="fam-chips"></div></div>
+    <div class="pcard"><div class="pnum">2</div><h3>Hidden (latent) features</h3>
+      <p>The LLM reads each comment and, at each of its 28 layers, summarises it as <b>1,536 numbers</b>. None of those numbers has a
+      name. Comments that "feel" similar to the model get similar numbers. We look at layers 4 to 28: early layers stay close to the
+      words, later layers hold more abstract meaning.</p>
+      <p>We also use a <b>fine-tuned</b> version: the same model trained for about 2 hours on other comments to predict deltas.</p></div>
+    <div class="pcard"><div class="pnum">3</div><h3>Connecting the two</h3>
+      <p>A <b>probe</b> is a simple linear formula that tries to recover a named feature from the LLM's 1,536 numbers, tested on comments
+      it was not fitted on. Its score, <b>R²</b>, runs from 0 (the feature can't be read out of the model) to 1 (perfectly). We also go the
+      other way: take the model's own main directions and ask which named features rise and fall along them.</p></div>
+  </div>
+  <div id="schema"></div>
+  <div class="callout"><b>Raw vs. controlled.</b> Longer comments win more deltas, and length touches almost everything (a long comment
+  has more room for questions, sources, paragraphs). Comments posted early, and direct replies to the post, also win more.
+  <b>Controlled</b> results compare comments <i>in the same thread</i>, after removing length, time since the post and reply depth from
+  both the LLM's numbers and the features. What survives is about <i>how</i> a comment is written, not how long or how early it is.
+  Most charts have a toggle for both.</div>
+  <div class="tiles" id="tiles"></div>
+
+  <h2>1. Where does each named concept live inside the model?</h2>
+  <p class="note">For each named feature and each layer: how well a probe can read the feature out of the LLM (R²). The small charts
+  average the features of each family; gray lines are the other families, for comparison. <b>Surface concepts</b> (word choice, layout,
+  questions) are almost perfectly readable from <b>early layers</b>; <b>meaning-level concepts</b> (rhetoric, politeness, fallacies,
+  toxicity) are only partly readable and peak in <b>middle and late layers</b>. Low values for model-scored features can also mean the
+  feature itself is noisy.</p>
+  <div class="tabs" id="s1-variant"><span class="lbl">Control</span></div>
+  <div class="multiples" id="s1-multiples"></div>
+  <h3>Every feature, every layer</h3>
+  <div class="legend"><span>R²</span><span>0</span><span class="ramp" id="s1-ramp"></span><span>1</span><span style="margin-left:14px">▲ best layer</span></div>
+  <div id="s1-heat" style="overflow-x:auto"></div>
+
+  <h2>2. The model's own main directions, described with named concepts</h2>
+  <p class="note">Section 1 started from the named features. Here we start from the model. Comments differ from each other inside the
+  model along a few dominant <b>directions</b> (principal components: combinations of the 1,536 numbers; direction 1 is the one along
+  which comments vary most). A direction has no name, so we describe it by the named features that rise (<span class="pos">blue</span>)
+  or fall (<span class="neg">red</span>) along it. The bar on each direction shows <b>how much of it the named features can account
+  for</b> together; the rest is something we don't have a name for. Each direction is oriented so its upper end gets more deltas;
+  "Δ AUC" says how strongly (0.50 = no link to deltas). <b>Hover a direction or a feature</b> to isolate its connections.</p>
+  <div class="tabs" id="s2-model"><span class="lbl">Model</span></div>
+  <div class="tabs" id="s2-layer"><span class="lbl">Layer</span></div>
+  <div class="tabs" id="s2-variant"><span class="lbl">Control</span></div>
+  <div class="tabs" id="s2-thr"><span class="lbl">Show links with |correlation| ≥</span></div>
+  <div class="legend"><span><i style="background:var(--pos)"></i>rises along the direction</span><span><i style="background:var(--neg)"></i>falls along the direction</span>
+    <span>line width = strength of the correlation</span></div>
+  <p class="note" id="s2-sample"></p>
+  <div id="s2-chart" style="overflow-x:auto"></div>
+
+  <h2>3. What is the model's delta judgment made of?</h2>
+  <p class="note">We fit a probe that predicts the delta from the LLM's numbers: the model's <b>delta judgment</b>, a score per comment
+  (tested on comments it was not fitted on). Then we ask how much of that judgment the named concepts can explain, family by family
+  (left), and which single concepts it leans on (right).</p>
+  <div class="tabs" id="s3-model"><span class="lbl">Model</span></div>
+  <div class="tabs" id="s3-layer"><span class="lbl">Layer</span></div>
+  <div class="tabs" id="s3-variant"><span class="lbl">Control</span></div>
+  <div class="tiles" id="s3-tiles"></div>
+  <div class="row2">
+    <div>
+      <h3>Share of the delta judgment each family explains</h3>
+      <p class="note" style="max-width:500px">R² of the model's delta score predicted from one family's features. Families overlap
+      (long comments have more of everything), so the bars do not add up; the dark bar uses all named features together.</p>
+      <div id="s3-bars"></div>
+    </div>
+    <div>
+      <h3>Does the model lean on the concepts that matter?</h3>
+      <p class="note" style="max-width:520px">Each dot is a named feature. <b>Across</b>: how it relates to actually winning a delta.
+      <b>Up</b>: how it relates to the model's delta judgment. Dots near the dashed line are used by the model about as much as they
+      matter; dots off it are over- or under-used. Correlations, so the sign shows direction.</p>
+      <div class="tabs"><span class="lbl">Highlight family</span><select id="s3-fam"></select></div>
+      <div id="s3-scatter"></div>
+    </div>
+  </div>
+
+  <h2>4. What did fine-tuning rewire?</h2>
+  <p class="note">The fine-tuned model was trained to predict deltas, so we can ask which connections training strengthened. Both
+  models are compared on <b>the same <span class="nf0"></span> comments</b>, which the fine-tuned model never saw during training.
+  (One training run: differences smaller than about 0.03 can be noise.)</p>
+  <div class="tabs" id="s4-layer"><span class="lbl">Layer</span></div>
+  <div class="tabs" id="s4-variant"><span class="lbl">Control</span></div>
+  <div class="tiles" id="s4-tiles"></div>
+  <div class="row2">
+    <div>
+      <h3>How readable each family is, before → after</h3>
+      <p class="note" style="max-width:460px">Average probe R² of the family's features in the frozen and the fine-tuned model.</p>
+      <div class="legend"><span><i style="background:var(--pos)"></i>more readable after fine-tuning</span><span><i style="background:var(--neg)"></i>less</span></div>
+      <div id="s4-slope"></div>
+    </div>
+    <div>
+      <h3>Which concepts the delta judgment leans on, before → after</h3>
+      <p class="note" style="max-width:560px">Correlation of each feature with the model's delta score. The 20 features that moved most.</p>
+      <div class="legend"><span><i class="dot" style="background:var(--s2)"></i>frozen</span><span><i class="dot" style="background:var(--s3)"></i>fine-tuned</span></div>
+      <div id="s4-dumbbell"></div>
+    </div>
+  </div>
+
+  <h2>5. Takeaways</h2>
+  <div class="take">
+    <div><b class="h">1. Named concepts are visible inside the model, but they are a small part of it</b>
+      Word-level concepts (“I”, “you”, word length, questions, negations) can be read out of the model almost perfectly, already at
+      layer 4. Meaning-level concepts (appeals to logic or emotion, fallacies, politeness, toxicity) are only partly readable and sit in
+      middle and late layers. All 57 named features together describe only about <b>13%</b> of the model's internal variation.</div>
+    <div><b class="h">2. The model's main directions are mixtures of named concepts</b>
+      With controls, the biggest direction roughly runs from <b>courteous to combative</b> (impoliteness, negations, “you”); the second
+      from <b>personal to analytic</b> (“I” and emotion vs. long words and logic); the third from <b>asking questions to hedging</b>.
+      Named features account for about 35–40% of each; the rest has no name. No single direction predicts deltas well
+      (AUC at most 0.54): the delta signal is spread across many directions.</div>
+    <div><b class="h">3. The model's delta judgment agrees with reality, but is mostly unnamed</b>
+      Across the 57 features, the model leans on a concept in the same direction and roughly in proportion to how much that concept
+      predicts deltas (correlation <b>0.91</b>): it favours longer words and sentences and appeals to logic and credibility, and
+      disfavours questions and toxicity. Yet with controls named concepts explain only <b>27%</b> of the judgment
+      (layout &amp; style the most, 12%; moral language nothing). Most of what the model uses has no name in our list.</div>
+    <div><b class="h">4. Fine-tuning sharpened a “length and substance” axis, little else</b>
+      Without controls, the fine-tuned model's biggest last-layer direction becomes <b>long, many paragraphs, long words, cites
+      sources</b>, and that one direction alone predicts deltas far better than any frozen direction (AUC 0.65 vs. at most 0.56). That
+      is mostly length: with controls, the best direction barely changes (0.556 → 0.565), and the same concepts lead it. Layout, questions, stance and evidence features become easier to read from
+      the last layer; meaning-level families do not move. One fine-tuning run on 3,340 comments, so small changes may be noise.</div>
+  </div>
+  <p class="note" style="margin-top:14px">All connections here are correlations across comments, not causes: a direction “involving”
+  politeness means the two move together, not that the model computes politeness. Features scored by small models (politeness,
+  toxicity, rhetoric, fallacies) are themselves noisy, which caps how well they can be read out.</p>
+
+  <details><summary>How these numbers were computed</summary><div class="note" style="max-width:1000px">
+  <p><b>Sample.</b> Replies of more than 100 words from a matched CMV sample (every reply that won a delta from the original poster,
+  plus up to five replies from the same posts that won none), in posts with at least two such replies: <span class="nall"></span> comments,
+  28.7% with a delta.</p>
+  <p><b>Model numbers.</b> Qwen2.5-1.5B (base), each comment truncated to 512 tokens; a layer's representation is the average of its
+  token states (the first token is left out). Fine-tuned: LoRA adapters plus a delta classifier, trained one epoch on the comments of
+  four of five post-grouped folds; all fine-tuned results use the fifth fold's comments.</p>
+  <p><b>Probes.</b> Ridge regressions with 5-fold cross-validation grouped by post (a thread's comments are never split between fitting
+  and testing); R² is measured on held-out comments. Directions are the top 10 principal components of the standardized layer.
+  “Named” share of a direction: cross-validated R² of the direction from all 57 features. Δ AUC: how well the direction alone ranks
+  delta above non-delta comments. Delta judgment: cross-validated ridge score from the layer to the delta label.</p>
+  <p><b>Controlled.</b> Each thread's average is subtracted, then length (words, tokens), time since the post and reply depth are
+  regressed out, from the model numbers, the features and the label alike; length and time are then not used as features.</p>
+  <p>Code: <code>connect_features.py</code>, <code>build_connections_report.py</code>, and steps 4a / 5 in this folder's README.</p></div></details>
+  <div id="tip"></div>
+</div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const root = document.getElementById('root');
+const css = v => getComputedStyle(root).getPropertyValue(v).trim();
+const VLAB = {raw: 'Raw', within_resid: 'Controlled'};
+const fmt = (x, d = 2) => (x == null || Number.isNaN(x)) ? '–' : (+x).toFixed(d);
+const sgn = (x, d = 2) => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(d);
+const pctf = x => Math.round(100 * x) + '%';
+const el = (tag, attrs = {}, kids = []) => { const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k === 'html') e.innerHTML = v; else e.setAttribute(k, v); }
+  for (const k of [].concat(kids)) if (k != null) e.append(k); return e; };
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const LAB = f => D.labels[f] || f, FAM = f => D.family[f];
+const FAMS = D.families.map(f => f.name);
+const famOrder = f => FAMS.indexOf(FAM(f));
+
+const tip = document.getElementById('tip');
+function showTip(html, ev) { tip.innerHTML = html; tip.style.display = 'block';
+  const r = tip.getBoundingClientRect(); let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14; if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
+const hideTip = () => tip.style.display = 'none';
+const featTip = f => `<b>${esc(LAB(f))}</b> <span class="k">· ${esc(FAM(f))}</span><br><span class="k">${esc(D.desc[f] || '')}</span>`;
+
+function tabs(id, options, current, onPick) {
+  const box = document.getElementById(id);
+  const btns = options.map(([val, label]) => { const b = el('button', {class: 'tab', 'aria-pressed': String(val === current), text: label});
+    b.onclick = () => { btns.forEach(x => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true'); onPick(val); };
+    box.append(b); return b; });
+}
+const hex2rgb = h => { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+const mix = (a, b, t) => { const A = hex2rgb(a), B = hex2rgb(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+const seq = t => mix(css('--seq-lo'), css('--seq-hi'), Math.max(0, Math.min(1, t)));
+const signCol = r => r >= 0 ? css('--pos') : css('--neg');
+const cfg = (model, L, v) => D.conn.configs[`${model}|${L}|${v}`];
+const corrOf = (c, f, arr) => arr[c.features.indexOf(f)];
+
+// ---------- header ----------
+document.getElementById('n').textContent = D.conn.n.frozen_all.toLocaleString();
+document.querySelectorAll('.nall').forEach(e => e.textContent = D.conn.n.frozen_all.toLocaleString());
+document.querySelectorAll('.nf0').forEach(e => e.textContent = D.conn.n.f0.toLocaleString());
+const famBox = document.getElementById('fam-chips');
+D.families.forEach(f => famBox.append(el('span', {class: 'chip', title: f.blurb, text: f.name})));
+const cov = Object.fromEntries(D.coverage.map(r => [r.variant, r]));
+const fz = cfg('frozen_all', 20, 'within_resid'), fzr = cfg('frozen_all', 20, 'raw');
+const bestBy = (v, test) => { const rows = D.probe.filter(r => r.variant === v && test(r.feature)); const byF = {};
+  rows.forEach(r => byF[r.feature] = Math.max(byF[r.feature] ?? -1, r.r2)); return Object.values(byF); };
+const med = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+[[pctf(cov.raw.mean_r2_dims), 'of the model\'s internal variation (layer 20) can be described by the 57 named features'],
+ [pctf(1 - fz.delta.r2_all), 'of the model\'s delta judgment (controlled) is <em>not</em> explained by named features'],
+ [fmt(fz.delta.auc), 'how well the model\'s delta judgment predicts deltas, controlled (AUC; 0.50 = chance)']]
+  .forEach(([b, s]) => document.getElementById('tiles').append(el('div', {class: 'tile'}, [el('b', {text: b}), el('span', {html: s})])));
+
+// ---------- schematic ----------
+(function schema() {
+  const W = 980, H = 205, svg = sv('svg', {width: W, height: H, role: 'img', 'aria-label': 'How the pieces connect'});
+  const box = (x, y, w, h, title, sub, strong) => { svg.append(sv('rect', {x, y, width: w, height: h, rx: 8, fill: strong ? css('--surface-2') : 'none', stroke: css('--axis')}));
+    svg.append(sv('text', {x: x + w / 2, y: y + 22, 'text-anchor': 'middle', 'font-weight': 600}, title));
+    sub.forEach((s, i) => svg.append(sv('text', {x: x + w / 2, y: y + 40 + i * 15, 'text-anchor': 'middle', class: 'sec'}, s))); };
+  const arrow = (x1, y1, x2, y2, label, dash) => { svg.append(sv('line', {x1, y1, x2, y2, stroke: css('--text-secondary'), 'stroke-width': 1.5, 'marker-end': 'url(#ah)', 'stroke-dasharray': dash ? '5 4' : ''}));
+    if (label) svg.append(sv('text', {x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 7, 'text-anchor': 'middle', class: 'sec'}, label)); };
+  const defs = sv('defs'); const mk = sv('marker', {id: 'ah', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse'});
+  mk.append(sv('path', {d: 'M0,0 L10,5 L0,10 z', fill: css('--text-secondary')})); defs.append(mk); svg.append(defs);
+  box(10, 72, 150, 60, 'A CMV reply', ['“I see your point, but…”'], true);
+  box(260, 5, 230, 72, 'Named features (57)', ['questions, politeness, sources,', 'fallacies, sentiment, …']);
+  box(260, 128, 230, 72, 'LLM hidden features', ['1,536 unnamed numbers', 'at each of 28 layers']);
+  box(760, 72, 200, 60, 'Delta?', ['did the reply change', 'the poster\'s mind?'], true);
+  arrow(160, 92, 258, 45, 'measure'); arrow(160, 112, 258, 160, 'read');
+  svg.append(sv('line', {x1: 375, y1: 124, x2: 375, y2: 81, stroke: css('--pos'), 'stroke-width': 2.5, 'marker-end': 'url(#ah)', 'marker-start': 'url(#ah)'}));
+  svg.append(sv('text', {x: 385, y: 107, class: 'sec'}, 'connections (sections 1, 2, 4)'));
+  arrow(490, 45, 758, 92); arrow(490, 165, 758, 112);
+  svg.append(sv('text', {x: 610, y: 52, 'text-anchor': 'middle', class: 'sec'}, 'predict deltas directly'));
+  svg.append(sv('text', {x: 655, y: 172, 'text-anchor': 'middle', class: 'sec'}, '“delta judgment” (section 3)'));
+  document.getElementById('schema').append(svg);
+})();
+
+// ---------- 1. where concepts live ----------
+let S1 = 'raw';
+tabs('s1-variant', [['raw', 'Raw'], ['within_resid', 'Controlled']], S1, v => { S1 = v; draw1(); });
+function draw1() {
+  const rows = D.probe.filter(r => r.variant === S1 && r.r2 != null && D.family[r.feature]);
+  const layers = [...new Set(rows.map(r => r.layer))].sort((a, b) => a - b);
+  const famMean = {}; FAMS.forEach(f => famMean[f] = layers.map(L => { const xs = rows.filter(r => r.layer === L && FAM(r.feature) === f).map(r => Math.max(0, r.r2));
+    return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; }));
+  const box = document.getElementById('s1-multiples'); box.replaceChildren();
+  const W = 230, H = 140, m = {l: 30, r: 10, t: 26, b: 22}, w = W - m.l - m.r, h = H - m.t - m.b;
+  const xs = i => m.l + i * w / (layers.length - 1), ys = v => m.t + h - v * h;
+  FAMS.filter(f => famMean[f].some(x => x != null)).forEach(f => {
+    const svg = sv('svg', {width: W, height: H, role: 'img', 'aria-label': f});
+    svg.append(sv('text', {x: 0, y: 14, 'font-weight': 600}, f));
+    [0, 0.5, 1].forEach(t => { svg.append(sv('line', {x1: m.l, x2: m.l + w, y1: ys(t), y2: ys(t), class: 'grid'}));
+      svg.append(sv('text', {x: m.l - 5, y: ys(t) + 4, 'text-anchor': 'end', class: 'sec', 'font-size': 10}, t)); });
+    [0, layers.length - 1].forEach(i => svg.append(sv('text', {x: xs(i), y: H - 6, 'text-anchor': 'middle', class: 'sec', 'font-size': 10}, 'L' + layers[i])));
+    FAMS.forEach(g => { if (g === f || !famMean[g].some(x => x != null)) return;
+      svg.append(sv('polyline', {points: famMean[g].map((v, i) => `${xs(i)},${ys(v)}`).join(' '), fill: 'none', stroke: css('--null'), 'stroke-width': 1, opacity: 0.6})); });
+    const vals = famMean[f];
+    svg.append(sv('polyline', {points: vals.map((v, i) => `${xs(i)},${ys(v)}`).join(' '), fill: 'none', stroke: css('--s1'), 'stroke-width': 2.5}));
+    const bi = vals.indexOf(Math.max(...vals));
+    svg.append(sv('circle', {cx: xs(bi), cy: ys(vals[bi]), r: 4, fill: css('--s1'), stroke: css('--surface-1'), 'stroke-width': 2}));
+    svg.append(sv('text', {x: Math.min(xs(bi), m.l + w - 40), y: ys(vals[bi]) - 8, 'font-size': 11}, `${fmt(vals[bi])} @ L${layers[bi]}`));
+    const hit = sv('rect', {x: m.l, y: m.t, width: w, height: h, fill: 'transparent'}); svg.append(hit);
+    hit.addEventListener('mousemove', ev => showTip(`<b>${esc(f)}</b><br><span class="k">${esc(D.families.find(x => x.name === f).blurb)}</span><br>`
+      + layers.map((L, i) => `L${L}: <b>${fmt(vals[i])}</b>`).join(' · '), ev));
+    hit.addEventListener('mouseleave', hideTip);
+    box.append(svg);
+  });
+  // heatmap
+  document.getElementById('s1-ramp').style.background = `linear-gradient(90deg, ${seq(0)}, ${seq(1)})`;
+  const byF = {}; rows.forEach(r => (byF[r.feature] ??= {})[r.layer] = r.r2);
+  const best = f => Math.max(...Object.values(byF[f]));
+  const feats = Object.keys(byF).sort((a, b) => famOrder(a) - famOrder(b) || best(b) - best(a));
+  const cw = 52, ch = 16, lw = 200, gw = 230, top = 24;
+  const svg = sv('svg', {width: lw + gw + cw * layers.length + 60, height: top + ch * feats.length + 10, role: 'img', 'aria-label': 'Probe R² by feature and layer'});
+  layers.forEach((L, j) => svg.append(sv('text', {x: lw + gw + j * cw + cw / 2, y: 14, 'text-anchor': 'middle', class: 'sec'}, 'L' + L)));
+  svg.append(sv('text', {x: lw + gw + layers.length * cw + 8, y: 14, class: 'sec'}, 'best'));
+  let prev = null;
+  feats.forEach((f, i) => { const y = top + i * ch;
+    if (FAM(f) !== prev) { if (prev) svg.append(sv('line', {x1: 0, x2: lw + gw + cw * layers.length, y1: y, y2: y, class: 'grid'}));
+      svg.append(sv('text', {x: 0, y: y + 12, 'font-weight': 600}, FAM(f))); prev = FAM(f); }
+    svg.append(sv('text', {x: lw + gw - 8, y: y + 12, 'text-anchor': 'end'}, LAB(f)));
+    const bL = layers.reduce((a, L) => byF[f][L] > byF[f][a] ? L : a, layers[0]);
+    layers.forEach((L, j) => { const v = byF[f][L];
+      const r = sv('rect', {x: lw + gw + j * cw + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 2, fill: seq(v)});
+      r.addEventListener('mousemove', ev => showTip(featTip(f) + `<br>layer ${L}, ${VLAB[S1].toLowerCase()}: R² <b>${fmt(v)}</b>${L === bL ? ' (best layer)' : ''}`, ev));
+      r.addEventListener('mouseleave', hideTip); svg.append(r);
+      if (L === bL) { const t = sv('text', {x: lw + gw + j * cw + cw / 2, y: y + 12, 'text-anchor': 'middle', fill: v > 0.55 ? css('--surface-1') : css('--text-primary'), 'font-size': 9}, '▲'); t.style.pointerEvents = 'none'; svg.append(t); } });
+    svg.append(sv('text', {x: lw + gw + layers.length * cw + 8, y: y + 12, class: 'sec'}, fmt(best(f))));
+  });
+  document.getElementById('s1-heat').replaceChildren(svg);
+}
+
+// ---------- 2. directions ----------
+const S2 = {model: 'frozen_all', L: 20, v: 'within_resid', thr: 0.2};
+tabs('s2-model', [['frozen_all', 'Frozen LLM'], ['ft_f0', 'Fine-tuned LLM']], S2.model, x => { S2.model = x; draw2(); });
+tabs('s2-layer', [[20, 'Layer 20'], [28, 'Layer 28 (last)']], S2.L, x => { S2.L = x; draw2(); });
+tabs('s2-variant', [['raw', 'Raw'], ['within_resid', 'Controlled']], S2.v, x => { S2.v = x; draw2(); });
+tabs('s2-thr', [[0.15, '0.15'], [0.2, '0.20'], [0.3, '0.30']], S2.thr, x => { S2.thr = x; draw2(); });
+function draw2() {
+  const c = cfg(S2.model, S2.L, S2.v);
+  document.getElementById('s2-sample').textContent = S2.model === 'ft_f0'
+    ? `Fine-tuned model: computed on the ${D.conn.n.f0.toLocaleString()} comments it never saw in training.`
+    : `Frozen model: computed on all ${D.conn.n.frozen_all.toLocaleString()} comments.`;
+  const feats = [...c.features].sort((a, b) => famOrder(a) - famOrder(b));
+  const rowH = 15, famGap = 32, top = 30, lx = 300, rx = 720, nodeW = 230;
+  const ypos = {}; let y = top, prev = null; const famY = [];
+  feats.forEach(f => { if (FAM(f) !== prev) { y += famGap; famY.push([FAM(f), y - 17]); prev = FAM(f); } ypos[f] = y; y += rowH; });
+  const H = y + 20, dirs = c.directions, nH = 56, gap = (H - top - 20 - dirs.length * nH) / (dirs.length - 1);
+  const dy = k => top + 10 + k * (nH + gap);
+  const svg = sv('svg', {width: rx + nodeW + 20, height: H, role: 'img', 'aria-label': 'Connections between named features and model directions'});
+  svg.append(sv('text', {x: lx, y: 16, 'text-anchor': 'end', class: 'sec'}, 'NAMED FEATURES'));
+  svg.append(sv('text', {x: rx, y: 16, class: 'sec'}, 'MODEL DIRECTIONS (biggest first)'));
+  famY.forEach(([f, yy]) => svg.append(sv('text', {x: lx + 8, y: yy, 'text-anchor': 'end', 'font-weight': 600}, f)));
+  const edges = [], fNodes = {}, dNodes = [];
+  const gE = sv('g'); svg.append(gE);
+  dirs.forEach((d, k) => feats.forEach(f => { const r = corrOf(c, f, d.corr); if (Math.abs(r) < S2.thr) return;
+    const y1 = ypos[f] - 4, y2 = dy(k) + nH / 2, x1 = lx + 8, x2 = rx - 4;
+    const p = sv('path', {d: `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`, fill: 'none', stroke: signCol(r),
+      'stroke-width': 0.5 + 6 * (Math.abs(r) - S2.thr + 0.05), opacity: 0.55});
+    p.dataset.f = f; p.dataset.k = k; edges.push(p); gE.append(p); }));
+  const deg = f => edges.filter(e => e.dataset.f === f).length;
+  feats.forEach(f => { const g = sv('g', {cursor: 'default'});
+    const t = sv('text', {x: lx, y: ypos[f], 'text-anchor': 'end', opacity: deg(f) ? 1 : 0.45}, LAB(f));
+    g.append(t, sv('circle', {cx: lx + 6, cy: ypos[f] - 4, r: 2.5, fill: css('--text-secondary')}));
+    g.append(sv('rect', {x: lx - 150, y: ypos[f] - rowH + 3, width: 160, height: rowH, fill: 'transparent'}));
+    g.addEventListener('mousemove', ev => { focus(e => e.dataset.f === f);
+      const links = dirs.map((d, k) => [k, corrOf(c, f, d.corr)]).filter(([, r]) => Math.abs(r) >= S2.thr).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+      showTip(featTip(f) + '<br>' + (links.length ? links.map(([k, r]) => `direction ${k + 1}: <b>${sgn(r)}</b>`).join('<br>') : `<span class="k">no link ≥ ${S2.thr}</span>`), ev); });
+    g.addEventListener('mouseleave', () => { focus(null); hideTip(); });
+    fNodes[f] = g; svg.append(g); });
+  dirs.forEach((d, k) => { const g = sv('g'), y0 = dy(k);
+    g.append(sv('rect', {x: rx, y: y0, width: nodeW, height: nH, rx: 8, fill: css('--surface-2'), stroke: css('--axis')}));
+    g.append(sv('text', {x: rx + 10, y: y0 + 17, 'font-weight': 600}, `Direction ${d.pc}`));
+    g.append(sv('text', {x: rx + nodeW - 10, y: y0 + 17, 'text-anchor': 'end', class: 'sec', 'font-size': 11}, `${(100 * d.var_share).toFixed(1)}% of variation`));
+    const bw = 120, r2 = Math.max(0, d.r2_from_features);
+    g.append(sv('rect', {x: rx + 10, y: y0 + 26, width: bw, height: 8, rx: 2, fill: css('--null'), opacity: 0.5}));
+    g.append(sv('rect', {x: rx + 10, y: y0 + 26, width: bw * r2, height: 8, rx: 2, fill: css('--s1')}));
+    g.append(sv('text', {x: rx + 16 + bw, y: y0 + 34, 'font-size': 11}, `${pctf(r2)} named`));
+    g.append(sv('text', {x: rx + 10, y: y0 + 49, class: 'sec', 'font-size': 11}, `Δ AUC ${fmt(d.delta_auc, 3)}${d.delta_auc >= 0.56 ? '  · linked to deltas' : d.delta_auc >= 0.53 ? '  · slight link to deltas' : ''}`));
+    g.addEventListener('mousemove', ev => { focus(e => +e.dataset.k === k);
+      const links = feats.map(f => [f, corrOf(c, f, d.corr)]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 8);
+      showTip(`<b>Direction ${d.pc}</b> <span class="k">· ${(100 * d.var_share).toFixed(1)}% of the model's variation</span><br>`
+        + `named features account for <b>${pctf(r2)}</b> of it; Δ AUC <b>${fmt(d.delta_auc, 3)}</b><br><span class="k">strongest named features:</span><br>`
+        + links.map(([f, r]) => `<span style="color:${signCol(r)}">${r >= 0 ? '▲' : '▼'}</span> ${esc(LAB(f))} <b>${sgn(r)}</b>`).join('<br>'), ev); });
+    g.addEventListener('mouseleave', () => { focus(null); hideTip(); });
+    dNodes.push(g); svg.append(g); });
+  function focus(pred) { edges.forEach(e => e.setAttribute('opacity', !pred ? 0.55 : pred(e) ? 0.95 : 0.05)); }
+  document.getElementById('s2-chart').replaceChildren(svg);
+}
+
+// ---------- 3. delta judgment ----------
+const S3 = {model: 'frozen_all', L: 20, v: 'within_resid', fam: ''};
+tabs('s3-model', [['frozen_all', 'Frozen LLM'], ['ft_f0', 'Fine-tuned LLM']], S3.model, x => { S3.model = x; draw3(); });
+tabs('s3-layer', [[20, 'Layer 20'], [28, 'Layer 28 (last)']], S3.L, x => { S3.L = x; draw3(); });
+tabs('s3-variant', [['raw', 'Raw'], ['within_resid', 'Controlled']], S3.v, x => { S3.v = x; draw3(); });
+const famSel = document.getElementById('s3-fam');
+famSel.append(el('option', {value: '', text: 'none'}), ...FAMS.map(f => el('option', {value: f, text: f})));
+famSel.onchange = () => { S3.fam = famSel.value; draw3(); };
+function draw3() {
+  const c = cfg(S3.model, S3.L, S3.v), d = c.delta;
+  document.getElementById('s3-tiles').replaceChildren(...[
+    [fmt(d.auc), `how well the ${S3.model === 'ft_f0' ? 'fine-tuned' : 'frozen'} model's judgment predicts deltas (AUC)`],
+    [pctf(Math.max(0, d.r2_all)), 'of the judgment explained by all named features'],
+    [pctf(1 - Math.max(0, d.r2_all)), 'left unexplained: what the model sees that we have no name for']]
+    .map(([b, s]) => el('div', {class: 'tile'}, [el('b', {text: b}), el('span', {text: s})])));
+  // bars
+  const fams = FAMS.filter(f => d.r2_family[f] != null).sort((a, b) => d.r2_family[b] - d.r2_family[a]);
+  const items = [['All named features', d.r2_all, true], ...fams.map(f => [f, d.r2_family[f], false])];
+  const W = 520, lw = 230, bh = 18, gap = 8, H = items.length * (bh + gap) + 34, xmax = Math.max(0.1, Math.ceil(Math.max(...items.map(i => i[1])) * 10) / 10), step = xmax > 0.4 ? 0.2 : 0.1;
+  const xs = v => lw + Math.max(0, v) / xmax * (W - lw - 50);
+  const svg = sv('svg', {width: W, height: H, role: 'img', 'aria-label': 'Share of delta judgment explained by each family'});
+  for (let t = 0; t <= xmax + 1e-9; t += step) { svg.append(sv('line', {x1: xs(t), x2: xs(t), y1: 0, y2: H - 28, class: 'grid'}));
+    svg.append(sv('text', {x: xs(t), y: H - 12, 'text-anchor': 'middle', class: 'sec'}, pctf(t))); }
+  items.forEach(([lab, v, all], i) => { const y = i * (bh + gap);
+    svg.append(sv('text', {x: lw - 8, y: y + 13, 'text-anchor': 'end', 'font-weight': all ? 600 : 400}, lab));
+    const r = sv('rect', {x: lw, y, width: Math.max(2, xs(v) - lw), height: bh, rx: 3, fill: all ? css('--seq-hi') : css('--s1')});
+    r.addEventListener('mousemove', ev => showTip(`<b>${esc(lab)}</b><br>explains <b>${pctf(Math.max(0, v))}</b> of the model's delta judgment`
+      + (all ? '' : `<br><span class="k">${esc(D.families.find(x => x.name === lab).blurb)}</span>`), ev));
+    r.addEventListener('mouseleave', hideTip); svg.append(r);
+    svg.append(sv('text', {x: xs(v) + 6, y: y + 13, class: 'sec'}, pctf(Math.max(0, v)))); });
+  document.getElementById('s3-bars').replaceChildren(svg);
+  // scatter
+  const pts = c.features.map((f, i) => ({f, x: d.corr_label[i], y: d.corr_score[i]}));
+  const W2 = 560, H2 = 440, m = {l: 50, r: 20, t: 14, b: 44}, w = W2 - m.l - m.r, h = H2 - m.t - m.b;
+  const ax = Math.ceil(Math.max(...pts.map(p => Math.abs(p.x))) * 20) / 20, ay = Math.ceil(Math.max(...pts.map(p => Math.abs(p.y))) * 10) / 10;
+  const X = v => m.l + (v + ax) / (2 * ax) * w, Y = v => m.t + h - (v + ay) / (2 * ay) * h;
+  const s2 = sv('svg', {width: W2, height: H2, role: 'img', 'aria-label': 'Feature relation to deltas vs. to the model judgment'});
+  [-ax, -ax / 2, 0, ax / 2, ax].forEach(t => { s2.append(sv('line', {x1: X(t), x2: X(t), y1: m.t, y2: m.t + h, class: t === 0 ? 'axis' : 'grid'}));
+    s2.append(sv('text', {x: X(t), y: m.t + h + 16, 'text-anchor': 'middle', class: 'sec'}, sgn(t, 2))); });
+  [-ay, -ay / 2, 0, ay / 2, ay].forEach(t => { s2.append(sv('line', {x1: m.l, x2: m.l + w, y1: Y(t), y2: Y(t), class: t === 0 ? 'axis' : 'grid'}));
+    s2.append(sv('text', {x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end', class: 'sec'}, sgn(t, 1))); });
+  // least-squares line through the origin: how much the judgment follows the real relation, on average
+  const k = pts.reduce((a, p) => a + p.x * p.y, 0) / pts.reduce((a, p) => a + p.x * p.x, 0);
+  const xe = Math.min(ax, ay / Math.abs(k || 1e-9));
+  s2.append(sv('line', {x1: X(-xe), y1: Y(-k * xe), x2: X(xe), y2: Y(k * xe), stroke: css('--text-secondary'), 'stroke-dasharray': '5 4', 'stroke-width': 1.5}));
+  s2.append(sv('text', {x: m.l + w / 2, y: H2 - 4, 'text-anchor': 'middle', class: 'sec'}, 'correlation with actually winning a delta'));
+  s2.append(sv('text', {x: m.l, y: H2 - 4, class: 'sec'}, '← fewer deltas'));
+  s2.append(sv('text', {x: m.l + w, y: H2 - 4, 'text-anchor': 'end', class: 'sec'}, 'more deltas →'));
+  const yl = sv('text', {x: 0, y: 0, 'text-anchor': 'middle', class: 'sec', transform: `translate(12,${m.t + h / 2}) rotate(-90)`}, 'correlation with the model\'s delta judgment'); s2.append(yl);
+  const lab = new Set([...pts].sort((a, b) => Math.hypot(b.x / ax, b.y / ay) - Math.hypot(a.x / ax, a.y / ay)).slice(0, 9).map(p => p.f));
+  pts.forEach(p => { const hl = S3.fam && FAM(p.f) === S3.fam, dim = S3.fam && !hl;
+    const cdot = sv('circle', {cx: X(p.x), cy: Y(p.y), r: hl ? 6 : 4.5, fill: hl ? css('--s2') : css('--s1'), stroke: css('--surface-1'), 'stroke-width': 2, opacity: dim ? 0.3 : 1});
+    cdot.addEventListener('mousemove', ev => showTip(featTip(p.f) + `<br>with actual deltas: <b>${sgn(p.x, 3)}</b><br>with the model's judgment: <b>${sgn(p.y, 3)}</b>`, ev));
+    cdot.addEventListener('mouseleave', hideTip); s2.append(cdot); });
+  const placed = [];
+  pts.filter(p => lab.has(p.f) || (S3.fam && FAM(p.f) === S3.fam)).sort((a, b) => Y(a.y) - Y(b.y)).forEach(p => {
+    const right = X(p.x) < m.l + w * 0.6, wd = LAB(p.f).length * 6.2 + 4;
+    const x0 = right ? X(p.x) + 9 : X(p.x) - 9 - wd; let y = Y(p.y) + 4;
+    const hits = yy => placed.some(b => x0 < b.x + b.w && x0 + wd > b.x && Math.abs(yy - b.y) < 13);
+    for (let d = 0; d < 12 && hits(y); d++) y += 13;
+    placed.push({x: x0, y, w: wd});
+    if (Math.abs(y - (Y(p.y) + 4)) > 2) s2.append(sv('line', {x1: X(p.x), y1: Y(p.y), x2: right ? x0 - 2 : x0 + wd + 2, y2: y - 4, stroke: css('--axis')}));
+    const t = sv('text', {x: x0, y, 'font-size': 11}, LAB(p.f)); t.style.pointerEvents = 'none'; s2.append(t); });
+  document.getElementById('s3-scatter').replaceChildren(s2);
+}
+
+// ---------- 4. fine-tuning ----------
+const S4 = {L: 28, v: 'within_resid'};
+tabs('s4-layer', [[20, 'Layer 20'], [28, 'Layer 28 (last)']], S4.L, x => { S4.L = x; draw4(); });
+tabs('s4-variant', [['raw', 'Raw'], ['within_resid', 'Controlled']], S4.v, x => { S4.v = x; draw4(); });
+function draw4() {
+  const a = cfg('frozen_f0', S4.L, S4.v), b = cfg('ft_f0', S4.L, S4.v);
+  document.getElementById('s4-tiles').replaceChildren(...[
+    [`${fmt(a.delta.auc)} → ${fmt(b.delta.auc)}`, 'delta judgment AUC, frozen → fine-tuned'],
+    [`${pctf(Math.max(0, a.delta.r2_all))} → ${pctf(Math.max(0, b.delta.r2_all))}`, 'of the judgment explained by named features'],
+    [`${fmt(Math.max(...a.directions.map(d => d.delta_auc)), 3)} → ${fmt(Math.max(...b.directions.map(d => d.delta_auc)), 3)}`, 'strongest Δ AUC among the top 10 directions']]
+    .map(([x, s]) => el('div', {class: 'tile'}, [el('b', {text: x}), el('span', {text: s})])));
+  // slope chart
+  const rows = D.ftprobe.filter(r => r.variant === S4.v && r.layer === S4.L);
+  const fam = FAMS.map(f => { const rs = rows.filter(r => FAM(r.feature) === f); if (!rs.length) return null;
+    const m = k => rs.reduce((s, r) => s + Math.max(0, r[k]), 0) / rs.length; return {f, a: m('r2_frozen'), b: m('r2_ft')}; }).filter(Boolean);
+  const W = 470, H = 420, m = {l: 50, r: 250, t: 30, b: 20}, h = H - m.t - m.b;
+  const ymax = Math.ceil(Math.max(...fam.flatMap(x => [x.a, x.b])) * 10) / 10, Y = v => m.t + h - v / ymax * h, xa = m.l + 10, xb = m.l + 120;
+  const svg = sv('svg', {width: W, height: H, role: 'img', 'aria-label': 'Family readability before and after fine-tuning'});
+  for (let t = 0; t <= ymax + 1e-9; t += 0.2) { svg.append(sv('line', {x1: m.l, x2: xb + 10, y1: Y(t), y2: Y(t), class: 'grid'}));
+    svg.append(sv('text', {x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end', class: 'sec'}, t.toFixed(1))); }
+  svg.append(sv('text', {x: xa, y: 16, 'text-anchor': 'middle', class: 'sec'}, 'frozen'));
+  svg.append(sv('text', {x: xb, y: 16, 'text-anchor': 'middle', class: 'sec'}, 'fine-tuned'));
+  const labs = fam.map(x => ({...x, y: Y(x.b)})).sort((p, q) => p.y - q.y);
+  for (let i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + 15);
+  fam.forEach(x => { const col = x.b - x.a >= 0.005 ? css('--pos') : x.b - x.a <= -0.005 ? css('--neg') : css('--null');
+    const g = sv('g');
+    g.append(sv('line', {x1: xa, x2: xb, y1: Y(x.a), y2: Y(x.b), stroke: col, 'stroke-width': 2.5}));
+    g.append(sv('circle', {cx: xa, cy: Y(x.a), r: 4, fill: col}), sv('circle', {cx: xb, cy: Y(x.b), r: 4, fill: col}));
+    const L = labs.find(z => z.f === x.f);
+    g.append(sv('text', {x: xb + 12, y: L.y + 4}, `${x.f}  `), );
+    g.lastChild.append(sv('tspan', {class: 'sec'}, `${sgn(x.b - x.a, 3)}`));
+    g.addEventListener('mousemove', ev => showTip(`<b>${esc(x.f)}</b><br>average probe R² frozen <b>${fmt(x.a, 3)}</b> → fine-tuned <b>${fmt(x.b, 3)}</b> (layer ${S4.L}, ${VLAB[S4.v].toLowerCase()})`, ev));
+    g.addEventListener('mouseleave', hideTip); svg.append(g); });
+  document.getElementById('s4-slope').replaceChildren(svg);
+  // dumbbell
+  const fs = a.features.map((f, i) => ({f, a: a.delta.corr_score[i], b: corrOf(b, f, b.delta.corr_score)}))
+    .sort((p, q) => Math.abs(q.b - q.a) - Math.abs(p.b - p.a)).slice(0, 20).sort((p, q) => (q.b - q.a) - (p.b - p.a));
+  const W2 = 580, rh = 20, lw = 210, H2 = fs.length * rh + 40, ax = Math.ceil(Math.max(...fs.flatMap(p => [Math.abs(p.a), Math.abs(p.b)])) * 10) / 10;
+  const X = v => lw + (v + ax) / (2 * ax) * (W2 - lw - 20);
+  const s2 = sv('svg', {width: W2, height: H2, role: 'img', 'aria-label': 'Change in feature correlation with the delta judgment'});
+  [-ax, -ax / 2, 0, ax / 2, ax].forEach(t => { s2.append(sv('line', {x1: X(t), x2: X(t), y1: 0, y2: H2 - 30, class: t === 0 ? 'axis' : 'grid'}));
+    s2.append(sv('text', {x: X(t), y: H2 - 14, 'text-anchor': 'middle', class: 'sec'}, sgn(t, 2))); });
+  fs.forEach((p, i) => { const y = i * rh + 10, g = sv('g');
+    g.append(sv('text', {x: lw - 10, y: y + 4, 'text-anchor': 'end'}, LAB(p.f)));
+    g.append(sv('line', {x1: X(p.a), x2: X(p.b), y1: y, y2: y, stroke: css('--null'), 'stroke-width': 3}));
+    g.append(sv('circle', {cx: X(p.a), cy: y, r: 5, fill: css('--s2'), stroke: css('--surface-1'), 'stroke-width': 2}));
+    g.append(sv('circle', {cx: X(p.b), cy: y, r: 5, fill: css('--s3'), stroke: css('--surface-1'), 'stroke-width': 2}));
+    g.append(sv('rect', {x: 0, y: y - rh / 2, width: W2, height: rh, fill: 'transparent'}));
+    g.addEventListener('mousemove', ev => showTip(featTip(p.f) + `<br>correlation with the delta judgment: frozen <b>${sgn(p.a, 3)}</b> → fine-tuned <b>${sgn(p.b, 3)}</b>`, ev));
+    g.addEventListener('mouseleave', hideTip); s2.append(g); });
+  document.getElementById('s4-dumbbell').replaceChildren(s2);
+}
+
+draw1(); draw2(); draw3(); draw4();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
+</script>
+</body>
+</html>

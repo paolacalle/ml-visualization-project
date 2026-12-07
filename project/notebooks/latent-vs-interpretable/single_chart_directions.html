@@ -1,0 +1,97 @@
+  <h1>The LLM's main directions, described with named concepts</h1>
+  <p class="sub">Qwen2.5-1.5B summarises each Change My View reply as 1,536 unnamed numbers per layer. Replies differ from each other
+  along a few dominant <b>directions</b> in that space: the <b>principal components (PCs)</b> of the model's numbers. <b>PC1</b>
+  is the direction along which replies vary most, PC2 the next (unrelated to PC1), and so on. A PC has no name, so we describe it by
+  the named features of the replies (questions, politeness, …) that <span style="color:var(--pos);font-weight:600">rise</span> or
+  <span style="color:var(--neg);font-weight:600">fall</span> along it: each line is a correlation across replies, thicker = stronger.</p>
+  <p class="note">On each PC: its share of the model's variation; the bar shows <b>how much of the PC the named features can
+  account for</b> together (cross-validated R²), the rest is something we have no name for; <b>Δ AUC</b> is how well the PC alone
+  separates replies that won a delta from those that didn't (0.50 = not at all; each PC is oriented so its upper end gets more
+  deltas). <b>Controlled</b> compares replies within the same thread after removing length, time since the post and reply depth.
+  <b>Hover a PC or a feature</b> to isolate its connections.</p>
+  <div class="tabs" id="model"><span class="lbl">Model</span></div>
+  <div class="tabs" id="layer"><span class="lbl">Layer</span></div>
+  <div class="tabs" id="variant"><span class="lbl">Control</span></div>
+  <div class="tabs" id="thr"><span class="lbl">Show links with |correlation| ≥</span></div>
+  <div class="legend" id="legend"></div>
+  <p class="note" id="sample"></p>
+  <div id="chart" style="overflow-x:auto"></div>
+<script>
+const S = {model: 'frozen_all', L: 20, v: 'within_resid', thr: 0.2};
+const RMAX = 0.5, WMIN = 0.75, WMAX = 5;
+const width = r => WMIN + (WMAX - WMIN) * Math.min(1, Math.max(0, (Math.abs(r) - S.thr) / (RMAX - S.thr)));
+tabs('model', [['frozen_all', 'Frozen LLM'], ['ft_f0', 'Fine-tuned LLM']], S.model, x => { S.model = x; draw(); });
+tabs('layer', [[20, 'Layer 20'], [28, 'Layer 28 (last)']], S.L, x => { S.L = x; draw(); });
+tabs('variant', [['raw', 'Raw'], ['within_resid', 'Controlled']], S.v, x => { S.v = x; draw(); });
+tabs('thr', [[0.15, '0.15'], [0.2, '0.20'], [0.3, '0.30']], S.thr, x => { S.thr = x; draw(); });
+function legend() {
+  const box = document.getElementById('legend'); box.replaceChildren();
+  box.append(el('span', {html: '<i style="background:var(--pos)"></i>rises along the PC'}), el('span', {html: '<i style="background:var(--neg)"></i>falls along the PC'}));
+  const svg = sv('svg', {width: 330, height: 22, role: 'img', 'aria-label': 'Line width scale'});
+  svg.append(sv('text', {x: 0, y: 15, class: 'sec'}, '|r|'));
+  [S.thr, (S.thr + RMAX) / 2, RMAX].forEach((r, i) => { const x = 26 + i * 100;
+    svg.append(sv('line', {x1: x, x2: x + 40, y1: 11, y2: 11, stroke: css('--text-secondary'), 'stroke-width': width(r)}));
+    svg.append(sv('text', {x: x + 46, y: 15, class: 'sec'}, (i === 2 ? '≥ ' : '') + r.toFixed(2))); });
+  box.append(svg);
+}
+function draw() {
+  legend();
+  const c = D.configs[`${S.model}|${S.L}|${S.v}`];
+  document.getElementById('sample').textContent = S.model === 'ft_f0'
+    ? `Fine-tuned LLM (trained to predict deltas): computed on the ${D.n.f0.toLocaleString()} replies it never saw in training.`
+    : `Frozen LLM: computed on all ${D.n.frozen_all.toLocaleString()} replies.`;
+  const corrOf = (f, arr) => arr[c.features.indexOf(f)];
+  const feats = [...c.features].sort((a, b) => famOrder(a) - famOrder(b));
+  const rowH = 15, famGap = 32, top = 30, lx = 300, rx = 700, nodeW = 300, nH = 80;
+  const ypos = {}; let y = top, prev = null; const famY = [];
+  feats.forEach(f => { if (FAM(f) !== prev) { y += famGap; famY.push([FAM(f), y - 17]); prev = FAM(f); } ypos[f] = y; y += rowH; });
+  const dirs = c.directions, H = Math.max(y + 20, top + 10 + dirs.length * (nH + 12));
+  const gap = (H - top - 20 - dirs.length * nH) / (dirs.length - 1), dy = k => top + 10 + k * (nH + gap);
+  const svg = sv('svg', {width: rx + nodeW + 10, height: H, role: 'img', 'aria-label': 'Named features linked to the LLM principal components'});
+  svg.append(sv('text', {x: lx, y: 16, 'text-anchor': 'end', class: 'sec'}, 'NAMED FEATURES'));
+  svg.append(sv('text', {x: rx, y: 16, class: 'sec'}, 'LLM PRINCIPAL COMPONENTS (largest first)'));
+  famY.forEach(([f, yy]) => svg.append(sv('text', {x: lx + 8, y: yy, 'text-anchor': 'end', 'font-weight': 600}, f)));
+  const edges = [], gE = sv('g'); svg.append(gE);
+  const links = []; dirs.forEach((d, k) => feats.forEach(f => { const r = corrOf(f, d.corr); if (Math.abs(r) >= S.thr) links.push([k, f, r]); }));
+  links.sort((a, b) => Math.abs(a[2]) - Math.abs(b[2]));  // strongest drawn last, on top
+  links.forEach(([k, f, r]) => { const y1 = ypos[f] - 4, y2 = dy(k) + nH / 2, x1 = lx + 8, x2 = rx - 3;
+    const p = sv('path', {d: `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`, fill: 'none', stroke: signCol(r),
+      'stroke-width': width(r), 'stroke-linecap': 'round', opacity: 0.55});
+    p.dataset.f = f; p.dataset.k = k; edges.push(p); gE.append(p); });
+  const focus = pred => edges.forEach(e => e.setAttribute('opacity', !pred ? 0.55 : pred(e) ? 0.95 : 0.05));
+  const deg = f => links.filter(l => l[1] === f).length;
+  feats.forEach(f => { const g = sv('g');
+    g.append(sv('text', {x: lx, y: ypos[f], 'text-anchor': 'end', opacity: deg(f) ? 1 : 0.45}, LAB(f)));
+    g.append(sv('circle', {cx: lx + 6, cy: ypos[f] - 4, r: 2.5, fill: css('--text-secondary')}));
+    g.append(sv('rect', {x: lx - 170, y: ypos[f] - rowH + 3, width: 180, height: rowH, fill: 'transparent'}));
+    g.addEventListener('mousemove', ev => { focus(e => e.dataset.f === f);
+      const ls = dirs.map((d, k) => [d.pc, corrOf(f, d.corr)]).filter(([, r]) => Math.abs(r) >= S.thr).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+      showTip(featTip(f) + '<br>' + (ls.length ? ls.map(([pc, r]) => `PC${pc}: <b>${sgn(r)}</b> (${r >= 0 ? 'rises' : 'falls'})`).join('<br>') : `<span class="k">no link ≥ ${S.thr}</span>`), ev); });
+    g.addEventListener('mouseleave', () => { focus(null); hideTip(); });
+    svg.append(g); });
+  dirs.forEach((d, k) => { const g = sv('g'), y0 = dy(k), r2 = Math.max(0, d.r2_from_features);
+    const ranked = feats.map(f => [f, corrOf(f, d.corr)]);
+    const hi = ranked.reduce((a, b) => b[1] > a[1] ? b : a), lo = ranked.reduce((a, b) => b[1] < a[1] ? b : a);
+    g.append(sv('rect', {x: rx, y: y0, width: nodeW, height: nH, rx: 8, fill: css('--surface-2'), stroke: css('--axis')}));
+    g.append(sv('text', {x: rx + 10, y: y0 + 17, 'font-weight': 650}, `PC${d.pc}`));
+    g.append(sv('text', {x: rx + 46, y: y0 + 17, class: 'sec', 'font-size': 11}, `principal component ${d.pc} · ${(100 * d.var_share).toFixed(1)}% of variation`));
+    const bw = 130;
+    g.append(sv('rect', {x: rx + 10, y: y0 + 25, width: bw, height: 8, rx: 2, fill: css('--null'), opacity: 0.5}));
+    g.append(sv('rect', {x: rx + 10, y: y0 + 25, width: bw * r2, height: 8, rx: 2, fill: css('--s1')}));
+    g.append(sv('text', {x: rx + 16 + bw, y: y0 + 33, 'font-size': 11}, `${pctf(r2)} named`));
+    g.append(sv('text', {x: rx + 10, y: y0 + 50, class: 'sec', 'font-size': 11},
+      `Δ AUC ${fmt(d.delta_auc, 3)}${d.delta_auc >= 0.56 ? ' · linked to deltas' : d.delta_auc >= 0.53 ? ' · slight link to deltas' : ' · no real link to deltas'}`));
+    const line = sv('text', {x: rx + 10, y: y0 + 69, 'font-size': 11});
+    line.append(sv('tspan', {fill: css('--pos')}, '▲ '), sv('tspan', {}, `${LAB(hi[0])}  `), sv('tspan', {fill: css('--neg')}, '▼ '), sv('tspan', {}, LAB(lo[0])));
+    g.append(line);
+    g.addEventListener('mousemove', ev => { focus(e => +e.dataset.k === k);
+      const top8 = [...ranked].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 8);
+      showTip(`<b>PC${d.pc}</b> <span class="k">· principal component ${d.pc}, ${(100 * d.var_share).toFixed(1)}% of the model's variation</span><br>`
+        + `named features account for <b>${pctf(r2)}</b> of it; Δ AUC <b>${fmt(d.delta_auc, 3)}</b><br><span class="k">strongest named features (correlation):</span><br>`
+        + top8.map(([f, r]) => `<span style="color:${signCol(r)}">${r >= 0 ? '▲' : '▼'}</span> ${esc(LAB(f))} <b>${sgn(r)}</b>`).join('<br>'), ev); });
+    g.addEventListener('mouseleave', () => { focus(null); hideTip(); });
+    svg.append(g); });
+  document.getElementById('chart').replaceChildren(svg);
+}
+draw();
+</script>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root { color-scheme: light dark; }
+  .viz-root {
+    --surface-1:#ffffff; --surface-2:#f6f6f6; --text-primary:#191919; --text-secondary:#666666;
+    --grid:#e4e4e4; --axis:#b8b8b8; --tip-bg:#ffffff; --tip-border:#8a8a8a;
+    --s1:#257de0; --s2:#f47230; --s3:#00b894;
+    --pos:#257de0; --neg:#ec4647; --mid:#efefef; --null:#c4c4c4;
+    --seq-lo:#eef5fe; --seq-hi:#0e3d7e;
+    background:var(--surface-1); color:var(--text-primary);
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root {
+      --surface-1:#191919; --surface-2:#222222; --text-primary:#efefef; --text-secondary:#9c9c9c;
+      --grid:#2e2e2e; --axis:#555555; --tip-bg:#2c2c2c; --tip-border:#7a7a7a;
+      --s1:#338ced; --s2:#e76624; --s3:#00a888;
+      --pos:#338ced; --neg:#eb6263; --mid:#383838; --null:#4a4a4a;
+      --seq-lo:#1f2833; --seq-hi:#9dc8f7;
+    }
+  }
+  body { margin:0; font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#fff; }
+  @media (prefers-color-scheme: dark) { body { background:#191919; } }
+  .viz-root { padding:32px 40px 64px; max-width:1320px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 4px; font-weight:650; }
+  h2 { font-size:18px; margin:48px 0 4px; font-weight:650; padding-top:16px; border-top:1px solid var(--grid); }
+  h3 { font-size:15px; margin:24px 0 4px; font-weight:650; }
+  p.sub, .note { color:var(--text-secondary); margin:0 0 12px; max-width:900px; }
+  .note b, p.sub b { color:var(--text-primary); }
+  .tiles { display:flex; gap:14px; flex-wrap:wrap; margin:18px 0 0; }
+  .tile { background:var(--surface-2); border-radius:8px; padding:10px 16px; min-width:170px; }
+  .tile b { display:block; font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .tile span { color:var(--text-secondary); font-size:12px; }
+  svg text { fill:var(--text-primary); font-size:12px; }
+  svg .sec { fill:var(--text-secondary); }
+  svg .grid { stroke:var(--grid); }
+  svg .axis { stroke:var(--axis); }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 6px; align-items:center; }
+  .tabs .lbl { font-size:12px; color:var(--text-secondary); margin-right:4px; }
+  .tab { font:inherit; font-size:12px; border:1px solid var(--axis); background:var(--surface-1); color:var(--text-primary);
+         padding:4px 11px; border-radius:999px; cursor:pointer; }
+  .tab:hover { background:var(--surface-2); }
+  .tab[aria-pressed="true"] { background:var(--text-primary); color:var(--surface-1); border-color:var(--text-primary); }
+  select { font:inherit; font-size:12px; padding:3px 6px; border-radius:6px; border:1px solid var(--axis);
+           background:var(--surface-1); color:var(--text-primary); }
+  .legend { display:flex; align-items:center; gap:14px; margin:4px 0 8px; font-size:12px; color:var(--text-secondary); flex-wrap:wrap; }
+  .legend i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:5px; }
+  .legend .dot { width:9px; height:9px; border-radius:50%; }
+  .legend .ring { width:7px; height:7px; border-radius:50%; background:none !important; border:2px solid var(--s2); }
+  .ramp { width:200px; height:10px; border-radius:2px; display:inline-block; vertical-align:middle; }
+  .row2 { display:flex; gap:32px; flex-wrap:wrap; align-items:flex-start; }
+  #tip { position:fixed; pointer-events:none; background:var(--tip-bg); color:var(--text-primary); border:1px solid var(--tip-border);
+         border-radius:6px; padding:8px 11px; font-size:13px; line-height:1.45; box-shadow:0 4px 16px rgba(0,0,0,.35);
+         display:none; z-index:2147483647; max-width:360px; }
+  #tip .k { color:var(--text-secondary); }
+  details { margin-top:10px; } summary { cursor:pointer; color:var(--text-secondary); font-size:13px; }
+  table { border-collapse:collapse; margin-top:8px; font-size:12px; font-variant-numeric:tabular-nums; }
+  th, td { padding:4px 14px 4px 0; text-align:left; border-bottom:1px solid var(--grid); vertical-align:top; }
+  th { font-weight:600; }
+  td.nw, .tab { white-space:nowrap; }
+  .chip { display:inline-block; font-size:11px; padding:1px 7px; border-radius:999px; background:var(--surface-2); margin:1px 3px 1px 0; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr)); gap:16px; margin-top:12px; }
+  .card { background:var(--surface-2); border-radius:8px; padding:12px 14px; }
+  .card .meta { font-size:12px; color:var(--text-secondary); margin-bottom:6px; }
+  .card .meta b { color:var(--text-primary); }
+  .card .txt { font-size:12.5px; line-height:1.6; white-space:pre-wrap; max-height:260px; overflow:auto; }
+  .badge { display:inline-block; font-size:11px; font-weight:600; padding:0 7px; border-radius:999px; border:1px solid var(--axis); }
+  .badge.d { border-color:var(--pos); }
+  canvas { display:block; border-radius:6px; background:var(--surface-1); cursor:crosshair; }
+  .colhead { display:flex; gap:20px; }
+  .colhead > div { flex:1; min-width:0; }
+  .viz-root { max-width:1100px; }
+  .scale { display:flex; align-items:flex-end; gap:10px; margin:6px 0 10px; font-size:12px; color:var(--text-secondary); }
+  .wleg { display:inline-flex; align-items:center; gap:6px; margin-right:12px; }
+</style>
+
+</head>
+<body>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const rootEl = () => document.getElementById('root');
+const css = v => getComputedStyle(rootEl()).getPropertyValue(v).trim();
+const VLAB = {raw: 'Raw', within_resid: 'Controlled'};
+const fmt = (x, d = 2) => (x == null || Number.isNaN(x)) ? '–' : (+x).toFixed(d);
+const sgn = (x, d = 2) => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(d);
+const pctf = x => Math.round(100 * x) + '%';
+const el = (tag, attrs = {}, kids = []) => { const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k === 'html') e.innerHTML = v; else e.setAttribute(k, v); }
+  for (const k of [].concat(kids)) if (k != null) e.append(k); return e; };
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const LAB = f => D.labels[f] || f, FAM = f => D.family[f];
+const FAMS = D.families.map(f => f.name);
+const famOrder = f => FAMS.indexOf(FAM(f));
+function showTip(html, ev) { const tip = document.getElementById('tip'); tip.innerHTML = html; tip.style.display = 'block';
+  const r = tip.getBoundingClientRect(); let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14; if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
+const hideTip = () => document.getElementById('tip').style.display = 'none';
+const featTip = f => `<b>${esc(LAB(f))}</b> <span class="k">· ${esc(FAM(f))}</span><br><span class="k">${esc(D.desc[f] || '')}</span>`;
+function tabs(id, options, current, onPick) {
+  const box = document.getElementById(id);
+  const btns = options.map(([val, label]) => { const b = el('button', {class: 'tab', 'aria-pressed': String(val === current), text: label});
+    b.onclick = () => { btns.forEach(x => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true'); onPick(val); };
+    box.append(b); return b; });
+}
+const hex2rgb = h => { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+const mix = (a, b, t) => { const A = hex2rgb(a), B = hex2rgb(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+const signCol = r => r >= 0 ? css('--pos') : css('--neg');
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
+</script>
+<div class="viz-root" id="root">
+__BODY__
+<div id="tip"></div>
+</div>
+</body>
+</html>
