@@ -105,13 +105,16 @@ def fit_oof(assignments, design, fallback=None):
     return oof, pd.concat(coefficients, ignore_index=True)
 
 
-def metric_values(outcome, probabilities, weights):
+def metric_values(outcome, probabilities, weights, *, half_credit_ties=False):
     """Calculate four metrics for each model using the same discussion draws."""
     p = np.asarray(probabilities)
     y = np.asarray(outcome)
     total = weights.sum(axis=1, keepdims=True)
     clip = np.clip(p, np.finfo(float).eps, 1 - np.finfo(float).eps)
-    accuracy = weights @ ((p >= 0.5) == y).T / total
+    correct = (p >= 0.5) == y
+    if half_credit_ties:
+        correct = np.where(p == 0.5, 0.5, correct)
+    accuracy = weights @ correct.T / total
     log_loss = -(weights @ (y * np.log(clip) + (1 - y) * np.log1p(-clip)).T) / total
     brier = weights @ ((p - y) ** 2).T / total
     auc = np.empty((len(weights), len(p)))
@@ -128,12 +131,12 @@ def metric_values(outcome, probabilities, weights):
     return np.stack((accuracy, auc, log_loss, brier), axis=-1)
 
 
-def statistics(assignments, predictions):
+def statistics(assignments, predictions, *, half_credit_ties=False):
     y = assignments["a_wins"].to_numpy()
     weights = np.array(list(discussion_weights(assignments["post_id"])))
     weights = weights[(weights[:, y == 0].sum(axis=1) > 0) & (weights[:, y == 1].sum(axis=1) > 0)]
-    point = metric_values(y, predictions, np.ones((1, len(y))))[0]
-    draws = metric_values(y, predictions, weights)
+    point = metric_values(y, predictions, np.ones((1, len(y))), half_credit_ties=half_credit_ties)[0]
+    draws = metric_values(y, predictions, weights, half_credit_ties=half_credit_ties)
     return point, draws
 
 

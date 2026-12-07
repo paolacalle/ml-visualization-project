@@ -190,8 +190,8 @@ def nested_oof(assignments, designs, config, cohort, *, coefficients=None, parti
     return probabilities, pd.DataFrame(inner_rows), pd.DataFrame(choices), pd.concat(split_rows, ignore_index=True)
 
 
-def compare(assignments, scores, comparisons, *, cohort, method):
-    point, resampled = statistics(assignments, scores.to_numpy().T)
+def compare(assignments, scores, comparisons, *, cohort, method, half_credit_ties=False):
+    point, resampled = statistics(assignments, scores.to_numpy().T, half_credit_ties=half_credit_ties)
     low, high = np.quantile(resampled, [0.025, 0.975], axis=0)
     meta = {"cohort": cohort, "method": method, "pairs": len(assignments),
             "discussions": assignments["post_id"].nunique(), "bootstrap_draws": len(resampled)}

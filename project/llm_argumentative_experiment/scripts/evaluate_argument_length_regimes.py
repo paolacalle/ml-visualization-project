@@ -111,6 +111,7 @@ def inputs(run, plan, model):
 
 def audit(cohorts, replies, groups):
     feature_family = {feature: family for family, names in groups.items() for feature in names}
+    argumentative = list(feature_family)
     feature_family.update({WORD: "length", DELAY: "timing"})
     sizes, distributions, correlations_by_regime = [], [], []
     for cohort, pairs in cohorts.items():
@@ -127,7 +128,7 @@ def audit(cohorts, replies, groups):
             table = observed.describe(percentiles=[.05, .25, .5, .75, .95]).T.rename_axis("feature").reset_index()
             table["zero_fraction"] = observed.eq(0).mean().reindex(table["feature"]).to_numpy()
             distributions.append(table.assign(cohort=cohort, level=level, family=table["feature"].map(feature_family)))
-            corr = correlations(observed[list(feature_family)[:-2]], observed[[WORD]], "gemini_3", level)
+            corr = correlations(observed[argumentative], observed[[WORD]], "gemini_3", level)
             correlations_by_regime.append(corr.assign(cohort=cohort, family=corr["feature"].map(feature_family)))
     return {
         "cohort_sizes": pd.DataFrame(sizes), "feature_distributions": pd.concat(distributions, ignore_index=True),
@@ -208,7 +209,9 @@ def score_models(cohorts, scores):
         if cohort != "unrestricted":
             comparisons.extend((f"{cohort}__{name}", f"unrestricted__{name}", "subgroup_vs_unrestricted_training")
                                for name in MODELS)
-        metrics, intervals, oof = compare(pairs, wide, comparisons, cohort=cohort, method="nested_tuned")
+        metrics, intervals, oof = compare(
+            pairs, wide, comparisons, cohort=cohort, method="nested_tuned", half_credit_ties=True,
+        )
         summaries.extend(metrics)
         contrasts.extend(intervals)
         predictions.append(oof)
@@ -237,6 +240,7 @@ def evaluate(run, config_path, output, audit_only):
             print(table.to_string(index=False), flush=True)
     metadata = {
         "plan": plan, "model_selection": model, "feature_groups": groups, "models": MODELS, "comparisons": CONTRASTS,
+        "pair_accuracy_tie_credit": 0.5,
         "control_transforms": {"spline_knots": controls["spline_knots"], "spline_degree": controls["spline_degree"],
                                "length": "raw word count and log1p word-count spline",
                                "timing": "log1p delay in minutes and its spline"},
