@@ -30,8 +30,14 @@ const readable = {
 };
 const $ = id => document.getElementById(id);
 const percent = d3.format(".2%");
+const precisePercent = d3.format(".4%");
 const signed = d3.format("+.4f");
-const fullPrecision = value => value > 0 ? `+${value}` : String(value);
+const nearZeroThreshold = 0.001;
+const sumContributions = rows => d3.fsum(rows, row => row.value);
+const contributionControls = {
+  word_count: { label: "Word Count", base: "Raw word count", spline: "Length spline basis" },
+  log1p_reply_delay_minutes: { label: "Reply Timing", base: "Log reply delay (log1p minutes)", spline: "Timing spline basis" },
+};
 const pp = value => `${d3.format("+.2f")(100 * value)} pp`;
 const score = value => value == null ? "Missing" : d3.format(".5~g")(value);
 const logit = p => Math.log(p) - Math.log1p(-p);
@@ -44,6 +50,50 @@ function featureLabel(feature) {
   if (feature.startsWith("strategy::")) return feature.slice("strategy::".length);
   const words = feature.replaceAll("_", " ");
   return words[0].toUpperCase() + words.slice(1);
+}
+
+function breakdown(children) {
+  const tiny = children.filter(child => Math.abs(child.value) < nearZeroThreshold);
+  return { children, value: sumContributions(children), hidden: { count: tiny.length, value: sumContributions(tiny) } };
+}
+
+function contributionHierarchy(modelTerms, linguisticFeatures, argumentativeGroups) {
+  const families = new Map([
+    ["controls", { label: "Length and timing", predictors: [] }],
+    ["p6", { label: "P6 linguistic features", predictors: [] }],
+    ["counts", { label: "Argumentative counts", predictors: [] }],
+    ["strategies", { label: "Argumentative strategies", predictors: [] }],
+    ["quality", { label: "Argumentative quality", predictors: [] }],
+  ]);
+  const argumentativeFamily = new Map(["counts", "strategies", "quality"].flatMap(family =>
+    argumentativeGroups[family].map(feature => [feature, family])));
+  const terms = Object.entries(modelTerms).map(([feature, [h2, h10]]) => {
+    const spline = /^(length|timing)_spline_(\d+)$/.exec(feature);
+    const original = spline ? (spline[1] === "length" ? "word_count" : "log1p_reply_delay_minutes") : feature;
+    return { feature, h2, h10, original, basisIndex: spline ? Number(spline[2]) : -1, value: h10 - (h2 ?? 0) };
+  });
+
+  for (const [feature, basis] of d3.group(terms, term => term.original)) {
+    const control = contributionControls[feature];
+    const family = control ? "controls" : argumentativeFamily.get(feature) ?? "p6";
+    if (family === "p6" && !linguisticFeatures.includes(feature)) {
+      throw new Error(`Contribution has no original predictor: ${feature}`);
+    }
+    const predictor = control ? {
+      feature, label: control.label,
+      ...breakdown(basis.sort((a, b) => a.basisIndex - b.basisIndex).map(term => ({
+        ...term, label: term.basisIndex < 0 ? control.base : `${control.spline} ${term.basisIndex}`,
+      }))),
+    } : { ...basis[0], label: featureLabel(feature) };
+    families.get(family).predictors.push(predictor);
+  }
+
+  return {
+    rawTotal: sumContributions(terms),
+    families: Array.from(families, ([id, { label, predictors }]) => ({
+      id, label, ...breakdown(predictors.sort((a, b) => Math.abs(b.value) - Math.abs(a.value))),
+    })),
+  };
 }
 
 function element(parent, tag, className, text) {
@@ -81,7 +131,7 @@ function start(data) {
   const pairIndex = new Map(pairs.map(pair => [pair.id, pair]));
   const state = {
     category: "corrected", pair: data.demo.pair, feature: data.demo.feature, annotator: "gemini",
-    run: 1, length: "", discussion: "", axis: "change", terms: "grouped",
+    run: 1, length: "", discussion: "", axis: "change", hideNearZero: false,
     mode: data.demo.feature ? "feature" : "components", selection: null, relationship: "",
   };
   const title = discussion => posts[discussion].split("\n", 1)[0];
@@ -93,6 +143,7 @@ function start(data) {
 
   let visible = [];
   let display;
+  const expandedContributions = new Set();
 
   $("cohort").textContent = `Gemini-complete cohort · ${pairs.length} pairs · ${Object.keys(posts).length} discussions`;
   const counts = d3.rollup(pairs, cases => cases.length, pair => pair.category);
@@ -130,7 +181,11 @@ function start(data) {
   $("discussion").onchange = event => setFilter("discussion", event.target.value);
   $("axis").onchange = event => { state.axis = event.target.value; renderScatter(); };
   $("case").onchange = event => selectPair(event.target.value);
-  $("term-view").onchange = event => { state.terms = event.target.value; renderDecomposition(); };
+  $("near-zero-threshold").textContent = `(|Δ| < ${nearZeroThreshold.toFixed(4)} log-odds)`;
+  $("hide-near-zero").onchange = event => {
+    state.hideNearZero = event.target.checked;
+    renderDecomposition({ preserveScroll: true });
+  };
   $("feature").onchange = event => selectFeature(event.target.value, false);
   $("highlight").onchange = event => {
     state.mode = event.target.value;
@@ -690,19 +745,29 @@ function start(data) {
   }
 
   function markContributions() {
+    for (const family of $("contributions").querySelectorAll(".term-family")) family.classList.remove("has-feature");
     for (const button of $("contributions").querySelectorAll("button[data-feature]")) {
-      button.setAttribute("aria-pressed", button.dataset.feature === state.feature);
+      const selected = button.dataset.feature === state.feature;
+      button.setAttribute("aria-pressed", selected);
+      if (selected) button.closest(".term-family").classList.add("has-feature");
     }
   }
 
-  function renderDecomposition() {
+  function renderDecomposition({ preserveScroll = false } = {}) {
     const pair = pairIndex.get(state.pair);
     const prediction = $("prediction");
     const contributions = $("contributions");
+    const scrollTop = preserveScroll ? contributions.scrollTop : 0;
+    for (const detail of contributions.querySelectorAll("details")) {
+      if (detail.open) expandedContributions.add(detail.dataset.breakdown);
+      else expandedContributions.delete(detail.dataset.breakdown);
+    }
     prediction.replaceChildren();
     contributions.replaceChildren();
-    $("term-view").disabled = !pair;
-    $("decomp-check").textContent = "";
+    $("hide-near-zero").disabled = !pair;
+    const check = $("decomp-check");
+    check.textContent = "";
+    delete check.dataset.verified;
     if (!pair) {
       element(prediction, "p", "empty", "Select a matching pair to compare its predictions.");
       return;
@@ -710,53 +775,43 @@ function start(data) {
     const metrics = element(prediction, "div", "prediction-metrics");
     const change = logit(pair.p10) - logit(pair.p2);
     for (const [label, value, detail] of [
-      ["H2 · Baseline", percent(pair.p2), `Predicts ${pair.p2 > 0.5 ? winner(pair) : pair.aWins ? "B" : "A"}`],
-      ["H10 · Augmented", percent(pair.p10), `Predicts ${pair.p10 > 0.5 ? winner(pair) : pair.aWins ? "B" : "A"}`],
-      ["H10 − H2", pp(delta(pair)), `${signed(change)} log-odds`],
+      ["H2 · Baseline", precisePercent(pair.p2), `Predicts ${pair.p2 > 0.5 ? winner(pair) : pair.aWins ? "B" : "A"}`],
+      ["H10 · Augmented", precisePercent(pair.p10), `Predicts ${pair.p10 > 0.5 ? winner(pair) : pair.aWins ? "B" : "A"}`],
+      ["H10 − H2", `${signed(100 * delta(pair))} pp`, `${signed(change)} log-odds`],
     ]) {
       const metric = element(metrics, "div", "prediction-metric");
       element(metric, "span", "muted", label);
       element(metric, "strong", "", value);
       element(metric, "span", "muted", detail);
     }
-    const terms = Object.entries(pair.terms).map(([feature, [h2, h10]]) => ({
-      feature, h2, h10, value: h10 - (h2 ?? 0),
-    }));
-    const shared = terms.filter(term => term.h2 != null);
-    const added = terms.filter(term => term.h2 == null);
-    const sum = entries => d3.fsum(entries, term => term.value);
-    const total = sum(terms);
-    const residual = total - change;
-    const verified = Math.abs(residual) <= data.tolerance;
-    const check = $("decomp-check");
+    const { families, rawTotal } = contributionHierarchy(pair.terms, Object.keys(reply(pair, "a").linguistic), featureGroups);
+    const familyTotal = sumContributions(families);
+    const verified = Math.abs(familyTotal - rawTotal) <= data.tolerance && Math.abs(familyTotal - change) <= data.tolerance;
     check.dataset.verified = String(verified);
-    check.title = `Contribution sum ${fullPrecision(total)} · Probability-derived change ${fullPrecision(change)} log-odds`;
-    check.textContent = `Σ contributions ${signed(total)} · Actual Δ log-odds ${signed(change)} · ` +
-      (verified ? `Verified (residual ${Math.abs(residual).toExponential(1)})` : `Mismatch (residual ${residual.toExponential(2)})`);
+    check.textContent = `Σ families ${signed(familyTotal)} · Actual Δ ${signed(change)} log-odds · ${verified ? "Verified" : "Mismatch"}`;
 
-    const groups = [
-      ["Changes in shared predictors", shared],
-      ["New argumentative predictors", added],
-    ];
-    const maximum = d3.max([...terms.map(term => Math.abs(term.value)), ...groups.map(([, rows]) => Math.abs(sum(rows)))]) || 1;
+    const scaleRows = families.flatMap(family => [family, family.hidden, ...family.children.flatMap(predictor =>
+      predictor.children ? [predictor, predictor.hidden, ...predictor.children] : [predictor])]);
+    const maximum = d3.max(scaleRows, row => Math.abs(row.value)) || 1;
     const x = d3.scaleLinear([-maximum, maximum], [1, 99]);
-    const sorted = entries => [...entries].sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
 
-    function drawTerm(parent, label, value, term) {
-      const interactive = term && term.h2 == null;
-      const row = element(parent, interactive ? "button" : "div", "term-row");
+    function drawTerm(parent, item, level, tag, className = "") {
+      const { label, value, feature, h2, h10 } = item;
+      const row = element(parent, tag, `term-row level-${level}`);
+      if (className) row.classList.add(className);
+      const interactive = tag === "button";
       if (interactive) {
         row.type = "button";
-        row.dataset.feature = term.feature;
-        row.onclick = () => selectFeature(term.feature, true);
+        row.dataset.feature = feature;
+        row.onclick = () => selectFeature(feature, true);
       }
-      if (term) {
-        const baseline = term.h2 == null ? "absent" : fullPrecision(term.h2);
-        row.title = `H2 ${baseline} · H10 ${fullPrecision(term.h10)} · Change ${fullPrecision(value)} log-odds`;
+      if (h10 != null) {
+        const baseline = h2 == null ? "absent" : signed(h2);
+        row.title = `H2 ${baseline} · H10 ${signed(h10)} · Change ${signed(value)} log-odds`;
       } else {
-        row.title = `Subtotal ${fullPrecision(value)} log-odds`;
+        row.title = `Subtotal ${signed(value)} log-odds`;
       }
-      element(row, "span", "", label);
+      element(row, "span", "term-label", label);
       const svg = d3.select(row).append("svg").attr("class", "term-bar").attr("viewBox", "0 0 100 12")
         .attr("preserveAspectRatio", "none").attr("aria-hidden", "true");
       svg.append("line").attr("x1", x(0)).attr("x2", x(0)).attr("y1", 0).attr("y2", 12).attr("stroke", "#91a3ad");
@@ -766,22 +821,28 @@ function start(data) {
       element(row, "span", "term-number", signed(value));
     }
 
-    for (const [label, rows] of groups) {
-      const group = element(contributions, "section", "term-group");
-      const value = sum(rows);
-      if (state.terms === "grouped") {
-        drawTerm(group, label, value);
-        const details = element(group, "details");
-        const argumentative = rows === added;
-        details.open = argumentative;
-        element(details, "summary", "", `${rows.length} ${argumentative ? "argumentative" : "shared"} features`);
-        for (const term of sorted(rows)) drawTerm(details, featureLabel(term.feature), term.value, term);
-      } else {
-        element(group, "h3", "", label);
-        for (const term of sorted(rows)) drawTerm(group, featureLabel(term.feature), term.value, term);
+    function drawBreakdown(parent, item, id, level, className) {
+      const details = element(parent, "details", className);
+      details.dataset.breakdown = id;
+      details.open = expandedContributions.has(id);
+      drawTerm(details, item, level, "summary");
+      for (const child of item.children) {
+        if (state.hideNearZero && Math.abs(child.value) < nearZeroThreshold) continue;
+        if (child.children) {
+          drawBreakdown(details, child, child.feature, level + 1, "term-predictor");
+        } else {
+          drawTerm(details, child, level + 1, child.h2 == null ? "button" : "div");
+        }
+      }
+      if (state.hideNearZero && item.hidden.count) {
+        const unit = level === 0 ? "predictor" : "basis term";
+        const { count, value } = item.hidden;
+        drawTerm(details, { label: `${count} hidden ${unit}${count === 1 ? "" : "s"}`, value }, level + 1, "div", "term-remainder");
       }
     }
-    contributions.scrollTop = 0;
+
+    for (const family of families) drawBreakdown(contributions, family, family.id, 0, "term-family");
+    contributions.scrollTop = scrollTop;
     markContributions();
   }
 

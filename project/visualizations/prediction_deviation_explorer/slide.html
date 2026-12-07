@@ -93,12 +93,10 @@
       <section class="panel decomposition" aria-labelledby="decomp-heading">
         <div class="panel-head"><h2 id="decomp-heading">Prediction deviation</h2></div>
         <div id="prediction"></div>
-        <div class="controls">
-          <label>Contributions <select id="term-view">
-            <option value="grouped">Grouped</option>
-            <option value="individual">Individual features</option>
-          </select></label>
-        </div>
+        <label class="contribution-filter">
+          <input type="checkbox" id="hide-near-zero">
+          <span>Hide near-zero details <span class="muted" id="near-zero-threshold"></span></span>
+        </label>
         <p class="muted" id="decomp-check"></p>
         <div id="contributions"></div>
         <p class="muted model-note">Contributions describe the fitted models’ log-odds for the actual winner. They do not estimate causal effects.</p>
