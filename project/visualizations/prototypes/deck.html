@@ -1,0 +1,314 @@
+<title>Anatomy of an Argument</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script>
+  // Slides default to the light theme (projectors); T switches and the choice is remembered.
+  try { document.documentElement.dataset.theme = localStorage.getItem("deck-theme") === "dark" ? "dark" : "light"; }
+  catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/gallery.css">
+<link rel="stylesheet" href="css/deck.css">
+<!-- body -->
+<div class="deck-progress" aria-hidden="true"><i></i></div>
+<main class="deck" id="deck">
+
+<!-- 1 · Title -->
+<section class="slide title-slide" aria-label="Title">
+  <p class="eyebrow">r/ChangeMyView · persuasion in online discussion</p>
+  <h1>Anatomy of an Argument</h1>
+  <p class="lead">Predicting which arguments win a delta (Δ), and what they have in common</p>
+  <p class="team">Team 18 · Paola Calle · Evan Powell · George Buck · David Lopez</p>
+  <aside class="notes">Introduce the team. Keys: arrow keys or a clicker move through slides; N shows these notes; F is full screen; T switches light and dark.</aside>
+</section>
+
+<!-- 2 · Research question -->
+<section class="slide statement" aria-label="Research question">
+  <p class="eyebrow">Research question</p>
+  <p class="big-q">What kinds of arguments are more likely to change someone’s mind?</p>
+  <p class="lead">Are there <b>semantic features</b> of an argument that help us predict whether it will change someone’s mind?</p>
+  <aside class="notes">This is RQ1. The second line is the harder version: not just “which reply wins” but whether anything about the content predicts it.</aside>
+</section>
+
+<!-- 3 · What is CMV -->
+<section class="slide" aria-label="What is ChangeMyView">
+  <div class="slide-head">
+    <p class="eyebrow">The data</p>
+    <h2>On r/ChangeMyView, people post a view and ask others to change it</h2>
+  </div>
+  <div class="slide-body cols-2">
+    <ol class="steps-list">
+      <li>The original poster (OP) states a view and their reasons.</li>
+      <li>Other users reply with counterarguments.</li>
+      <li>If a reply changes the OP’s mind, the OP awards it a delta (Δ). A bot, DeltaBot, records it.</li>
+    </ol>
+    <div class="thread" aria-label="A real exchange from the dataset">
+      <div class="msg-card op"><span class="who">OP · the post</span><p>“I believe we have reached a sort of wall in technological advancements and that every technology that is possible has been achieved.”</p></div>
+      <div class="msg-card won reply"><span class="who">Reply · won a delta</span><p>“Here is a list of emerging technologies. [link to Wikipedia] I think it’s pretty clear that there is still much left to be accomplished.”</p></div>
+      <div class="msg-card op award"><span class="who">OP · awards the delta</span><p>“Δ This one, just read all of those and found them interesting. I no longer can see myself thinking that there will be no more advancement…”</p></div>
+      <p class="note">A real exchange from the dataset, trimmed.</p>
+    </div>
+  </div>
+  <p class="slide-source">Data: Cornell ChangeMyView corpus, 2013–2015, released with Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), “Winning Arguments,” WWW 2016.</p>
+  <aside class="notes">A delta is the subreddit’s signal that a view changed. It is our label. Note the winning reply here is just a link plus one sentence; we come back to links later.</aside>
+</section>
+
+<!-- 4 · Pairs -->
+<section class="slide" aria-label="The pair task">
+  <div class="slide-head">
+    <p class="eyebrow">The paper we built on</p>
+    <h2>Tan et al. (2016) trained a model on pairs of similar replies to predict which one won the delta</h2>
+    <p class="lead">Each reply that won a delta was paired with the most similar reply to the same post that didn’t. Similarity is Jaccard similarity: the share of words two replies have in common, after removing stop words like “the” and “and.” We use their 3,456 training pairs and 807 held-out pairs.</p>
+  </div>
+  <div class="slide-body">
+    <div class="msg-card op"><span class="who">OP · the post</span><p>“Freezer on bottom, fridge on top is the superior arrangement to freezer on top.”</p></div>
+    <div class="pair-cards">
+      <div class="msg-card won"><span class="who">Won a delta · 113 words</span><p>“I generally agree with you, but you are wrong on point #3… Heat rises to the top <i>within a closed system</i>. The fridge and freezer are separated from each other, so the heat will only rise to the top of the insulated compartment regardless of the configuration.”</p></div>
+      <div class="msg-card lost"><span class="who">Didn’t win · 116 words</span><p>“Top freezers are a simpler design. The way fridges are designed, all the cooling takes place in the freezer. There is a thermocouple in the fridge measuring the temperature. When the fridge reaches a certain temperature, a vent opens between the two compartments…”</p></div>
+    </div>
+  </div>
+  <p class="slide-source">One pair from the dataset, excerpts trimmed. Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), “Winning Arguments,” WWW 2016.</p>
+  <aside class="notes">Tan et al.’s pair task is our starting point. Both replies answer the same post and cover similar ground, so the topic is held fixed and what differs is the reply itself. A model that guesses at random gets 50%.</aside>
+</section>
+
+<!-- 5 · Data structure -->
+<section class="slide" aria-label="Data structure">
+  <div class="slide-head">
+    <p class="eyebrow">The data</p>
+    <h2>Discussions are nested trees, so Paola turned them into tables we can query</h2>
+  </div>
+  <div class="slide-body">
+    <div class="pipeline">
+      <pre class="code-card" aria-label="Nested JSON for one discussion">{ <b>"name"</b>: "t3_…",
+  <b>"title"</b>: "CMV: …",
+  <b>"comments"</b>: [
+    { <span class="k">"name"</span>: "t1_…a",
+      <span class="k">"parent_id"</span>: "t3_…",
+      "author", "body", "created_utc" },
+    { <span class="k">"name"</span>: "t1_…b",
+      <span class="k">"parent_id"</span>: "t1_…a", … },
+    …  ] }</pre>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="tables">
+        <div class="table-chip"><b>posts</b><span>name, title, author, created_utc</span></div>
+        <div class="table-chip"><b>comments</b><span>name, parent_id, author, created_utc</span></div>
+        <div class="table-chip"><b>pairs</b><span>pair_id, op_name, op_title</span></div>
+        <div class="table-chip"><b>arguments</b><span>pair_id, outcome, position</span></div>
+        <div class="table-chip"><b>threads</b><span>pair_id, outcome, ancestor</span></div>
+        <div class="table-chip"><b>text</b><span>titles and bodies, joined by ID</span></div>
+      </div>
+    </div>
+    <div class="flow"><span>Raw archive</span><i>→</i><span>validated Parquet</span><i>→</i><span>shared PostgreSQL</span><i>+</i><span>separate text store</span></div>
+  </div>
+  <p class="slide-source">Paola’s pipeline: project/database (ArchiveReader, MetadataRunner, ParquetDatabaseLoader, TextStore). Each comment points to its parent, so any reply chain can be rebuilt with a query.</p>
+  <aside class="notes">The raw files are one JSON object per discussion with every comment in a flat list that points to its parent. Paola’s pipeline maps those to relational tables, loads them into a shared PostgreSQL database, and keeps the full text in a separate store joined by IDs, so the team can query structure without loading every discussion.</aside>
+</section>
+
+<!-- 6 · Thread growth -->
+<section class="slide" aria-label="Thread growth">
+  <div class="slide-head">
+    <p class="eyebrow">Visualizing the data</p>
+    <h2>Each discussion grows as a tree of replies, and most of it happens in the first day</h2>
+  </div>
+  <div class="view-body live" data-live="timelapse" data-data="threads"><p class="loading">Loading…</p></div>
+  <aside class="notes">Press Play. The post is at the center; each ring outward is a reply to a reply. Dark dots are the OP. When the OP awards a delta, a blue line traces back to the post. This is the nested structure from the database slide, drawn.</aside>
+</section>
+
+<!-- 7 · Poll -->
+<section class="slide statement" aria-label="Poll">
+  <p class="eyebrow">Quick poll</p>
+  <p class="big-q">What do you think predicts a delta best?</p>
+  <p class="lead">Take a guess before we show you.</p>
+  <aside class="notes">Collect a few guesses from the room without hinting. Common guesses are evidence, sound logic, politeness and emotion.</aside>
+</section>
+
+<!-- 8 · Answer -->
+<section class="slide statement" aria-label="Answer">
+  <p class="eyebrow">The answer</p>
+  <div class="reveal-pair">
+    <div class="reveal-item"><b>Length</b><span>how much the reply says</span></div>
+    <div class="reveal-item"><b>Time since the post</b><span>how soon the reply arrives</span></div>
+  </div>
+  <p class="lead">Nothing else we tried came close.</p>
+  <aside class="notes">Compare with the room’s guesses. The next slides show how strong these two are, and then what is left once we control for them.</aside>
+</section>
+
+<!-- 9 · EDA -->
+<section class="slide" aria-label="Exploratory analysis">
+  <div class="slide-head">
+    <p class="eyebrow">Exploring the data</p>
+    <h2>Winning replies are longer and arrive earlier</h2>
+  </div>
+  <div class="slide-body cols-2">
+    <div class="stat-grid">
+      <div class="stat"><div class="num">215<span class="vs">vs</span>165 <small>words</small></div><p>Median length of the reply that won vs. the one that didn’t. The longer reply won <b>63%</b> of pairs.</p></div>
+      <div class="stat"><div class="num">1.5<span class="vs">vs</span>2.1 <small>hours</small></div><p>Median time after the post. The earlier reply won <b>54%</b> of pairs.</p></div>
+    </div>
+    <div class="chart-box">
+      <h3>Share of replies that won a delta, by how soon they were posted</h3>
+      <div class="chart" data-chart="timing"></div>
+      <p class="note">All 213,563 top-level replies in the training period. Delay alone ranks winners with an AUC of 0.68.</p>
+    </div>
+  </div>
+  <aside class="notes">Two strong descriptive patterns. Timing partly reflects attention: the OP reads early replies first and stops reading after a day or two.</aside>
+</section>
+
+<!-- 10 · ML -->
+<section class="slide" aria-label="Machine learning">
+  <div class="slide-head">
+    <p class="eyebrow">Machine learning</p>
+    <h2>In our models, length and timing do almost all of the predicting</h2>
+  </div>
+  <div class="slide-body cols-wide">
+    <div class="chart-box">
+      <h3>Evan’s logistic regression: how well each set of features ranks delta winners</h3>
+      <div class="chart" data-chart="models"></div>
+      <p class="note">17,310 comments over 100 words, 5-fold cross-validation grouped by post. “All 20” adds sources, hedges, analogies, numbers, moral words and eight fallacy scores.</p>
+    </div>
+    <div class="chart-box">
+      <h3>Held-out pairs (807): accuracy</h3>
+      <table class="table-mini">
+        <tr><td>Coin flip</td><td>50.0%</td></tr>
+        <tr><td>Always pick the longer reply</td><td>65.6%</td></tr>
+        <tr><td>TF-IDF word model</td><td>67.5%</td></tr>
+        <tr class="emph"><td>Length + transparent features</td><td>70.4%</td></tr>
+      </table>
+      <p class="note">Pairwise logistic regression, trained on 3,456 pairs. The transparent model includes timing and back-and-forth with the OP.</p>
+    </div>
+  </div>
+  <aside class="notes">Two different setups agree. Length plus time gets an AUC of 0.70; adding 18 argument features moves it to 0.705. Take length and time away and the rest gets 0.57. On the pair task, a bag-of-words model barely beats “pick the longer reply.”</aside>
+</section>
+
+<!-- 11 · Step by step -->
+<section class="slide" aria-label="Length is the biggest predictor">
+  <div class="slide-head">
+    <p class="eyebrow">Visualizing the data</p>
+    <h2>Length is the single biggest predictor</h2>
+  </div>
+  <div class="view-body live" data-live="dots" data-data="dots" data-opts='{"stepper":true}'><p class="loading">Loading…</p></div>
+  <p class="hint">Press <kbd>→</kbd> to move through the six steps.</p>
+  <aside class="notes">Each dot is one opening reply (6,912). Step through: split by outcome, sort by length, then one dot per pair by how much longer the winner was (63% longer won), then only pairs within 50 words (53%), then timing (54% earlier won).</aside>
+</section>
+
+<!-- 12 · Semantic features couldn't match length -->
+<section class="slide" aria-label="Semantic features">
+  <div class="slide-head">
+    <p class="eyebrow">Looking for semantic signal</p>
+    <h2>Simple semantic features didn’t come close to length</h2>
+  </div>
+  <div class="slide-body cols-2">
+    <div class="stat-grid">
+      <div class="stat"><div class="num">0.70</div><p>AUC from length and timing alone</p></div>
+      <div class="stat"><div class="num">0.57</div><p>AUC from 18 argument features with length and timing removed: fallacies, hedges, sources, analogies, numbers, moral words</p></div>
+    </div>
+    <div class="chart-box">
+      <h3>Fallacies looked persuasive, until we controlled for length</h3>
+      <div class="chart" data-chart="fallacies"></div>
+      <p class="note">Evan’s fallacy classifier on comments from the same posts. Longer comments contain more of everything, fallacies included.</p>
+    </div>
+  </div>
+  <aside class="notes">Raw, every fallacy type goes with about 1.6–2× higher odds of a delta. Compare comments in the same post at the same length and every odds ratio is about 1. The flags were measuring length.</aside>
+</section>
+
+<!-- 13 · Length matching -->
+<section class="slide" aria-label="Length matching">
+  <div class="slide-head">
+    <p class="eyebrow">Controlling for length</p>
+    <h2>Match the lengths and most of the edge disappears, except for links</h2>
+  </div>
+  <div class="view-body live" data-live="seesaw" data-data="dots"><p class="loading">Loading…</p></div>
+  <aside class="notes">Start with “Longer reply” and drag the limit down to 30 words: 63% falls to about 52%. Then switch to “Reply with a link”: it stays near 66%. “Reply with numbers” drops to a coin flip, like length.</aside>
+</section>
+
+<!-- 14 · Links, hedges, causal -->
+<section class="slide" aria-label="Links, hedging and causal language">
+  <div class="slide-head">
+    <p class="eyebrow">Argument features, adjusted for length and time</p>
+    <h2>Links help a little; hedging and causal words don’t</h2>
+  </div>
+  <div class="slide-body cols-wide">
+    <div class="chart-box">
+      <div class="chart" data-chart="features"></div>
+      <p class="note">Pairwise logistic regression on 3,456 training pairs. Each feature is the difference between the two replies, adjusted for length and posting time. Bars: 95% intervals, resampling posts.</p>
+    </div>
+    <div class="stat-grid">
+      <div class="stat"><div class="num">66%</div><p>of pairs within 30 words went to the reply with a link, vs. 52% to the longer reply</p></div>
+      <div class="stat"><p>Evan’s comment-level model agrees: citing a source raises the odds 1.13× per SD; hedges 1.03× (not significant).</p></div>
+    </div>
+  </div>
+  <aside class="notes">Small but real for links. Hedges are flat. “Because / therefore” words lean slightly negative once length is held fixed, possibly because they pad a reply without adding new content.</aside>
+</section>
+
+<!-- 15 · Semantic differences after controlling -->
+<section class="slide" aria-label="Semantic differences after controls">
+  <div class="slide-head">
+    <p class="eyebrow">When we control for length and time…</p>
+    <h2>…there are semantic differences: winners echo the post less and sound more positive</h2>
+  </div>
+  <div class="slide-body cols-wide">
+    <div class="chart-box">
+      <div class="chart" data-chart="semantic"></div>
+      <p class="note">Paola’s model (P6) on 3,451 training pairs, controlling for word count, word rarity, reply delay and links. Similarity is between the reply and the post it answers.</p>
+    </div>
+    <div class="stat-grid">
+      <div class="stat"><div class="num">+0.016</div><p>AUC over the length-and-time model (0.731 → 0.747, 95% interval +0.009 to +0.022)</p></div>
+      <div class="stat"><div class="num">54%</div><p>of pairs within 50 words went to the reply less similar to the post</p></div>
+      <div class="stat"><p>Politeness, scored with a fine-tuned BERT classifier, showed no clear gain.</p></div>
+    </div>
+  </div>
+  <aside class="notes">This is the interesting “yes.” Replies that restate the post’s own wording win less often; replies that bring a new angle win more. A slightly more positive tone also helps. The gains are small, and the features were chosen on the training pairs, so treat this as exploratory until it is checked on held-out data.</aside>
+</section>
+
+<!-- 16 · Conversation structure -->
+<section class="slide" aria-label="Comment trees">
+  <div class="slide-head">
+    <p class="eyebrow">Conversation structure</p>
+    <h2>Most deltas go to the first reply, but chains where the OP writes back win more often</h2>
+  </div>
+  <div class="view-body live" data-live="forest" data-data="forest"><p class="loading">Loading…</p></div>
+  <aside class="notes">Each circle is one discussion. Click one to zoom in and read the exchange that won. Paola’s branch analysis finds the same pattern: chains that won a delta averaged 2.4 OP replies, against 0.66 for chains that didn’t.</aside>
+</section>
+
+<!-- 17 · Closing -->
+<section class="slide" aria-label="Closing thoughts">
+  <div class="slide-head">
+    <p class="eyebrow">Closing thoughts</p>
+    <h2>Next time you’re in an argument, try…</h2>
+  </div>
+  <div class="slide-body">
+    <div class="tbd-card"><b>TBD</b><span>Waiting on Evan’s and Paola’s results from their LLM semantic analysis.</span></div>
+  </div>
+  <aside class="notes">Placeholder. Fill in once the LLM semantic analysis results are back.</aside>
+</section>
+
+<!-- 18 · Thanks -->
+<section class="slide statement" aria-label="Questions">
+  <p class="eyebrow">Thank you</p>
+  <p class="big-q">Questions?</p>
+  <ul class="links-list">
+    <li>Explore the visualizations: <a href="https://georgebuck.github.io/ml-visualization-project/" target="_blank" rel="noopener">georgebuck.github.io/ml-visualization-project</a></li>
+    <li>Paper: Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), <a href="https://www.cs.cornell.edu/~cristian/pdfs/winning_arguments.pdf" target="_blank" rel="noopener">“Winning Arguments,”</a> WWW 2016</li>
+  </ul>
+  <aside class="notes">The gallery has all nine views, including ones we skipped (one day on the subreddit, topics, word markers).</aside>
+</section>
+
+</main>
+<nav class="deck-nav" aria-label="Slide controls">
+  <button type="button" id="deck-theme" title="Light or dark (T)">Theme</button>
+  <button type="button" id="deck-notes" title="Speaker notes (N)">Notes</button>
+  <button type="button" id="deck-full" title="Full screen (F)">Full screen</button>
+  <button type="button" id="deck-prev" aria-label="Previous">←</button>
+  <span class="count" id="deck-count" aria-live="polite"></span>
+  <button type="button" id="deck-next" aria-label="Next">→</button>
+</nav>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="js/common.js"></script>
+<script src="js/p1_dots.js"></script>
+<script src="js/p3_seesaw.js"></script>
+<script src="js/p4_timelapse.js"></script>
+<script src="js/p9_forest.js"></script>
+<script src="js/deck_charts.js"></script>
+<script src="js/deck.js"></script>
