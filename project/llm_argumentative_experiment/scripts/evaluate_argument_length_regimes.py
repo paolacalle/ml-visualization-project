@@ -137,7 +137,7 @@ def audit(cohorts, replies, groups):
     }
 
 
-def design_builder(replies, groups, controls, cohort, audit_rows):
+def design_builder(replies, groups, controls, cohort, audit_rows, *, models=MODELS):
     def build(train, score, outer, inner):
         fit_keys, score_keys = pair_keys(train), pair_keys(score)
         if not fit_keys.intersection(score_keys).empty:
@@ -160,7 +160,7 @@ def design_builder(replies, groups, controls, cohort, audit_rows):
         })
         fields = {**groups, **blocks}
         return {name: signed[[f"a_minus_b_{feature}" for family in families for feature in fields[family]]]
-                for name, (_, families) in MODELS.items()}
+                for name, (_, families) in models.items()}
     return build
 
 
