@@ -33,6 +33,13 @@ const relationshipDescriptions = {
   qualifies: "Introduces conditions or limitations",
   references: "Refers to another component",
 };
+const confidenceOutcomes = {
+  linguistic: { label: "H2 correct", color: "#365ba5" },
+  argumentative: { label: "H3 correct", color: "#127365" },
+  both: { label: "Both correct", color: "#66528e" },
+  neither: { label: "Both incorrect", color: "#a54338" },
+  tie: { label: "Tie involved", color: "#606b78" },
+};
 const readable = {
   word_count: "Word count", mean_content_word_zipf: "Mean content word frequency (Zipf)",
   log1p_reply_delay_minutes: "Log reply delay (minutes)", op_cosine: "Cosine similarity to OP",
@@ -151,8 +158,8 @@ function activate(selection, action) {
   });
 }
 
-async function readData() {
-  const payload = $("heldout-data");
+async function readData(id) {
+  const payload = $(id);
   const bytes = Uint8Array.from(atob(payload.textContent), value => value.charCodeAt(0));
   payload.remove();
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
@@ -165,12 +172,26 @@ function start(data) {
   const registry = new Map(models.map(model => [model.id, model]));
   const availableModels = models.filter(model => model.coverage > 0).map(model => model.id);
   const commonPairs = pairs.filter(pair => availableModels.every(model => pair.predictions[model]));
+  const isTraining = data.dataset === "train";
+  const datasetLabel = isTraining ? "Training nested outer CV" : "Frozen held-out predictions";
+  const comparisonPresets = isTraining ? [
+    ["H2", "H3", "Linguistic vs. argumentative"], ["H2", "H10", "Linguistic vs. combined"],
+    ["H2", "E1", "Linguistic vs. static weighting"], ["E1", "E3", "Static vs. length-adaptive weighting"],
+    ["E3", "E4", "Length vs. length and confidence"], ["E4", "E5", "With vs. without annotation reliability"],
+    ["H10", "E5", "Feature fusion vs. full adaptive weighting"],
+    ["H2", "E6", "Linguistic vs. raw confidence selection"], ["E6", "E7", "Raw vs. calibrated confidence"],
+    ["E6", "E8", "Raw vs. learned confidence multipliers"],
+  ] : presets;
+  const ensembleModels = isTraining ? availableModels.filter(id => pairs.some(pair => pair.predictions[id]?.weights)) : [];
+  const [defaultReference, defaultComparison] = data.defaultModels ?? ["H2", "H10"];
   const state = {
-    reference: "H2", comparison: "H10", cohort: "overlap",
+    reference: defaultReference, comparison: defaultComparison, cohort: "overlap",
     category: data.demo.feature ? "comparison-only" : "", pair: data.demo.pair, feature: data.demo.feature, annotator: "gemini",
     run: null, length: "", availability: "", discussion: "", axis: "probability", hideNearZero: false,
     mode: data.demo.feature ? "feature" : "components", selection: null, relationship: "",
     replySide: "", replyModel: "compare", replyAxis: "probability", minimumError: 0, errorModel: "either",
+    weightModel: ensembleModels.includes("E3") ? "E3" : ensembleModels[0],
+    decisiveConfidenceOnly: true,
   };
   if (!availableModels.includes(state.reference) || !availableModels.includes(state.comparison)) {
     [state.reference, state.comparison] = availableModels;
@@ -228,7 +249,21 @@ function start(data) {
   let display;
   const expandedContributions = new Set();
 
-  $("cohort").textContent = `Gemini-complete cohort · ${pairs.length} pairs · ${Object.keys(posts).length} discussions`;
+  $("cohort").textContent = `Gemini-complete ${isTraining ? "training" : "held-out"} cohort · ${pairs.length.toLocaleString()} pairs · ${Object.keys(posts).length.toLocaleString()} discussions`;
+  $("evaluation-cohort").value = state.cohort;
+  $("axis").value = state.axis;
+  $("reply-axis").value = state.replyAxis;
+  $("hide-near-zero").checked = false;
+  $("ensemble-weights").hidden = !ensembleModels.length;
+  $("confidence-comparison").hidden = !ensembleModels.length;
+  $("confidence-disagreements").checked = true;
+  $("confidence-disagreements").onchange = event => {
+    state.decisiveConfidenceOnly = event.target.checked;
+    renderConfidenceScatter();
+  };
+  options($("weight-model"), ensembleModels.map(id => [id, modelName(id)]), state.weightModel);
+  $("weight-model").onchange = event => { state.weightModel = event.target.value; renderWeights(); };
+  $("manual-h3").oninput = renderManualBlend;
   for (const button of document.querySelectorAll("#matrix button, #tie-filter")) {
     const category = button.dataset.category;
     button.style.setProperty("--transition", transitions[category].color);
@@ -255,6 +290,7 @@ function start(data) {
     .map(value => [value, value ? `${Math.round(100 * value)} pp` : "Any error"]), state.minimumError);
   options($("feature"), [["", "Choose a feature"], ...[...featureGroups.all].sort()
     .map(feature => [feature, featureLabel(feature)])], state.feature);
+  $("relationship-filters").replaceChildren();
   const relationshipButtons = d3.select("#relationship-filters").selectAll("button")
     .data(["", ...Object.keys(relationshipColors)]).join("button")
     .attr("type", "button").attr("class", "relationship-filter").attr("data-relationship", type => type)
@@ -317,7 +353,7 @@ function start(data) {
 
   function refreshComparison() {
     const selected = selectedModels();
-    $("comparison-subtitle").textContent = `Frozen held-out predictions · ${state.reference} vs. ${state.comparison}`;
+    $("comparison-subtitle").textContent = `${datasetLabel} · ${state.reference} vs. ${state.comparison}`;
     for (const [id, current, opposite] of [
       ["reference-model", state.reference, state.comparison], ["comparison-model", state.comparison, state.reference],
     ]) {
@@ -327,9 +363,9 @@ function start(data) {
     }
     const preset = $("model-preset");
     const presetId = selected.join("/");
-    options(preset, [["", "Custom comparison"], ...presets.map(([a, b, label]) => [
+    options(preset, [["", "Custom comparison"], ...comparisonPresets.map(([a, b, label]) => [
       `${a}/${b}`, `${label}${availableModels.includes(a) && availableModels.includes(b) ? "" : " · unavailable"}`,
-    ])], presets.some(([a, b]) => `${a}/${b}` === presetId) ? presetId : "");
+    ])], comparisonPresets.some(([a, b]) => `${a}/${b}` === presetId) ? presetId : "");
     for (const option of [...preset.options].slice(1)) {
       option.disabled = !option.value.split("/").every(model => availableModels.includes(model));
     }
@@ -355,9 +391,13 @@ function start(data) {
     const missing = pairs.length - overlap.length;
     const fixedExcluded = overlap.length - comparable.length;
     const fixedScope = state.cohort === "common" ? ` · common to ${availableModels.length} available models` : "";
-    $("cohort-detail").textContent = `${comparable.length} comparable of ${pairs.length} Gemini-complete held-out pairs · ` +
+    const outside = data.evaluationTotal - pairs.length;
+    $("cohort-detail").textContent = `${comparable.length} comparable of ${pairs.length} Gemini-complete ${isTraining ? "training" : "held-out"} pairs · ` +
       `${missing} excluded for missing selected-model predictions${fixedExcluded ? ` · ${fixedExcluded} additional common-cohort exclusions` : ""}` +
-      `${fixedScope} · ${data.evaluationTotal - pairs.length} held-out pairs outside this policy`;
+      `${fixedScope}${outside ? ` · ${outside} held-out pairs outside this policy` : ""}`;
+    if (ensembleModels.includes(state.comparison)) state.weightModel = state.comparison;
+    else if (ensembleModels.includes(state.reference)) state.weightModel = state.reference;
+    $("weight-model").value = state.weightModel ?? "";
     $("matrix").setAttribute("aria-label", `${state.reference} versus ${state.comparison} prediction correctness`);
     for (const [role, id] of [["reference", state.reference], ["comparison", state.comparison]]) {
       $(`${role}-correct`).textContent = `${id} correct`;
@@ -427,6 +467,156 @@ function start(data) {
       .tickFormat(value => value ? pp(value) : "0"));
   }
 
+  function renderWeights() {
+    if (!ensembleModels.length) return;
+    const estimates = visible.map(pair => pair.predictions[state.weightModel]).filter(item => item?.weights);
+    const plot = $("weight-plot");
+    plot.replaceChildren();
+    const coefficients = estimates[0]?.weightKind === "logit_coefficients";
+    const hard = estimates[0]?.weightKind === "hard_selection";
+    $("weight-detail").textContent = hard ? "Base models selected across visible training validation pairs."
+      : coefficients ? "H3 logit coefficients by validation pair. Each fold uses a fixed pair of stacking coefficients."
+        : "Learned H3 probability weights across visible training validation pairs.";
+    if (!estimates.length) {
+      element(plot, "p", "empty", "No estimated weights match these filters.");
+      renderSelectedWeight();
+      return;
+    }
+    const values = estimates.map(item => item.weights[1]);
+    const domain = coefficients ? [Math.min(0, ...values), Math.max(1, ...values)] : [0, 1];
+    const x = d3.scaleLinear(domain, [39, 387]);
+    const bins = hard ? [0, 1].map((value, index) => ({ x0: index * .5 + .10, x1: index * .5 + .40,
+      length: values.filter(item => item === value).length })) : d3.bin().domain(domain).thresholds(x.ticks(20))(values);
+    const y = d3.scaleLinear([0, d3.max(bins, bin => bin.length)], [76, 6]);
+    const svg = d3.select(plot).append("svg").attr("viewBox", "0 0 400 100").attr("role", "img")
+      .attr("aria-label", `Distribution of ${state.weightModel} ${hard ? "base selections" : coefficients ? "H3 stacking coefficients" : "H3 probability weights"}`);
+    svg.selectAll("rect").data(bins).join("rect").attr("x", bin => x(bin.x0) + .5).attr("y", bin => y(bin.length))
+      .attr("width", bin => Math.max(0, x(bin.x1) - x(bin.x0) - 1)).attr("height", bin => y(0) - y(bin.length))
+      .attr("fill", "#127365").append("title").text(bin => `${bin.length} pairs`);
+    const axis = d3.axisBottom(x).ticks(5).tickFormat(coefficients ? d3.format(".2f") : d3.format(".0%"));
+    if (hard) axis.tickValues([.25, .75]).tickFormat(value => value < .5 ? "H2" : "H3");
+    svg.append("g").attr("transform", "translate(0,76)").call(axis);
+    svg.append("g").attr("transform", "translate(39,0)").call(d3.axisLeft(y).ticks(3).tickSizeOuter(0));
+    renderSelectedWeight();
+  }
+
+  function renderSelectedWeight() {
+    if (!ensembleModels.length) return;
+    const pair = pairIndex.get(state.pair);
+    const prediction = pair?.predictions[state.weightModel];
+    const format = prediction?.weightKind === "logit_coefficients" ? signed : percent;
+    if (prediction?.weightKind === "hard_selection") {
+      $("pair-weight").textContent = `Pair #${pairNumber(pair)} · Outer fold ${pair.fold} · Selected ${prediction.weights[1] ? "H3" : "H2"}`;
+    } else {
+      $("pair-weight").textContent = prediction?.weights
+        ? `Pair #${pairNumber(pair)} · Outer fold ${pair.fold} · H2 ${format(prediction.weights[0])} · H3 ${format(prediction.weights[1])}`
+        : "Select a comparable pair to inspect its model reliance.";
+    }
+    renderManualBlend();
+  }
+
+  function renderManualBlend() {
+    if (!isTraining) return;
+    const pair = pairIndex.get(state.pair);
+    const weight = Number($("manual-h3").value);
+    const first = pair?.predictions.H2;
+    const second = pair?.predictions.H3;
+    $("manual-h3").disabled = !first || !second;
+    if (!first || !second) {
+      $("manual-result").textContent = "Select a training pair with both H2 and H3 predictions.";
+      return;
+    }
+    const p = first.a + weight * (second.a - first.a);
+    $("manual-result").textContent = `Exploratory preview · H2 weight ${percent(1-weight)} · H3 weight ${percent(weight)} · ` +
+      `Pairwise win probability A ${percent(p)} and B ${percent(1-p)}`;
+  }
+
+  function confidenceOutcome(pair) {
+    const a = pair.predictions.H2.credit;
+    const b = pair.predictions.H3.credit;
+    if (a === .5 || b === .5) return "tie";
+    if (a && b) return "both";
+    if (a) return "linguistic";
+    return b ? "argumentative" : "neither";
+  }
+
+  function renderConfidenceScatter() {
+    if (!ensembleModels.length) return;
+    $("confidence-tip").hidden = true;
+    const plot = $("confidence-plot");
+    plot.replaceChildren();
+    const rows = visible.filter(pair => pair.predictions.H2 && pair.predictions.H3)
+      .map(pair => ({ pair, outcome: confidenceOutcome(pair) }))
+      .filter(row => !state.decisiveConfidenceOnly || row.outcome === "linguistic" || row.outcome === "argumentative");
+    $("confidence-count").textContent = `${rows.length.toLocaleString()} ${state.decisiveConfidenceOnly ? "decisive disagreements" : "pairs"}`;
+    const legend = $("confidence-legend");
+    legend.replaceChildren();
+    const keys = state.decisiveConfidenceOnly ? ["linguistic", "argumentative"] : Object.keys(confidenceOutcomes);
+    for (const key of keys) {
+      const { label, color } = confidenceOutcomes[key];
+      element(legend, "span", "confidence-key", label).style.setProperty("--confidence-color", color);
+    }
+    element(legend, "span", "reply-threshold", "Equal confidence");
+
+    const left = 52, top = 12, span = 276, bottom = top + span;
+    const x = d3.scaleLinear([0, .5], [left, left + span]);
+    const y = d3.scaleLinear([0, .5], [bottom, top]);
+    const svg = d3.select(plot).append("svg").attr("class", "scatter-svg")
+      .attr("viewBox", "0 0 342 333").attr("role", "group")
+      .attr("aria-label", "H2 and H3 absolute probability margins. Select a point to open the argument inspector.");
+    svg.append("g").attr("class", "grid").attr("transform", `translate(${left},0)`)
+      .call(d3.axisLeft(y).ticks(5).tickSize(-span).tickFormat(""));
+    svg.append("line").attr("class", "reference-line confidence-boundary").attr("x1", x(0)).attr("x2", x(.5))
+      .attr("y1", y(0)).attr("y2", y(.5));
+    const ticks = value => `${Math.round(value * 100)} pp`;
+    svg.append("g").attr("transform", `translate(0,${bottom})`).call(d3.axisBottom(x).ticks(5).tickFormat(ticks));
+    svg.append("g").attr("transform", `translate(${left},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(ticks));
+    svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle").attr("x", left + span / 2)
+      .attr("y", 325).text("Linguistic confidence margin (H2)");
+    svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
+      .attr("transform", `translate(11,${top + span / 2}) rotate(-90)`).text("Argumentative confidence margin (H3)");
+    if (!rows.length) {
+      svg.append("text").attr("text-anchor", "middle").attr("x", x(.25)).attr("y", y(.3)).text("No pairs match these filters");
+    }
+    const margin = (pair, base) => Math.abs(pair.predictions[base].a - .5);
+    const dots = svg.append("g").selectAll("circle").data(rows, row => row.pair.id).join("circle")
+      .attr("class", "confidence-dot").attr("role", "button").attr("data-pair", row => row.pair.id)
+      .attr("cx", row => x(margin(row.pair, "H2"))).attr("cy", row => y(margin(row.pair, "H3")))
+      .attr("fill", row => confidenceOutcomes[row.outcome].color)
+      .attr("aria-label", row => `Pair ${pairNumber(row.pair)}. ${confidenceOutcomes[row.outcome].label}. Open argument inspector.`)
+      .on("pointerenter pointermove focus", (event, { pair, outcome }) => {
+        const tip = $("confidence-tip");
+        tip.replaceChildren();
+        element(tip, "b", "", title(pair.discussion));
+        element(tip, "span", "", `Pair #${pairNumber(pair)} · ${confidenceOutcomes[outcome].label}`);
+        const preciseMargin = base => `${(100 * margin(pair, base)).toFixed(2)} pp`;
+        element(tip, "span", "", `Margin · H2 ${preciseMargin("H2")} · H3 ${preciseMargin("H3")}`);
+        for (const name of ["E6", "E7", "E8"]) {
+          const estimate = pair.predictions[name];
+          if (estimate) element(tip, "span", "", `${name} selected ${estimate.weights[1] ? "H3" : "H2"}`);
+        }
+        positionTip(event, tip);
+      }).on("pointerleave blur", () => { $("confidence-tip").hidden = true; });
+    activate(dots, (_, row) => {
+      selectPair(row.pair.id);
+      const inspector = $("anatomy-heading");
+      inspector.focus({ preventScroll: true });
+      inspector.scrollIntoView({ block: "start" });
+    });
+    updateConfidenceSelection();
+  }
+
+  function updateConfidenceSelection() {
+    if (!ensembleModels.length) return;
+    const dots = d3.select("#confidence-plot").selectAll(".confidence-dot");
+    const selected = row => row.pair.id === state.pair;
+    const tabStop = dots.filter(selected).node() ?? dots.node();
+    dots.attr("r", row => selected(row) ? 5 : 2.3).attr("fill-opacity", row => selected(row) ? 1 : .55)
+      .attr("stroke", row => selected(row) ? "#101c26" : null).attr("stroke-width", 1.5)
+      .attr("aria-pressed", row => String(selected(row))).attr("tabindex", function () { return this === tabStop ? 0 : -1; });
+    dots.filter(function (row) { return selected(row) && this !== document.activeElement; }).raise();
+  }
+
   function setFilter(field, value) {
     state[field] = value;
     updateCases();
@@ -481,6 +671,8 @@ function start(data) {
     renderReplyScatter();
     renderAnatomy();
     renderDecomposition();
+    renderWeights();
+    renderConfidenceScatter();
   }
 
   function selectedOccurrence() {
@@ -497,10 +689,13 @@ function start(data) {
     $("reply-case").value = selectedOccurrence();
     $("scatter-tip").hidden = true;
     $("reply-tip").hidden = true;
+    $("confidence-tip").hidden = true;
     updatePoints();
     updateReplyPoints();
     renderAnatomy();
     renderDecomposition();
+    renderSelectedWeight();
+    updateConfidenceSelection();
     if (side) {
       const source = display.panels[side];
       source.focus({ preventScroll: true });
@@ -569,7 +764,7 @@ function start(data) {
     const y = d3.scaleLinear([0, 1], [height - margin.bottom, margin.top]);
     const svg = d3.select(container).append("svg").attr("class", "scatter-svg")
       .attr("viewBox", `0 0 ${width} ${height}`).attr("role", "group")
-      .attr("aria-label", "Held-out cases by the actual winner’s pairwise win probability. Use the selected pair menu to navigate cases.");
+      .attr("aria-label", `${datasetLabel}. Pairwise win probability for the actual winner. Use the selected pair menu to navigate cases.`);
     const quadrants = [
       { key: "comparison-only", lowX: 0, lowY: 0.5, label: `${state.comparison} only` },
       { key: "both-correct", lowX: 0.5, lowY: 0.5, label: "Both correct" },
@@ -1061,8 +1256,8 @@ function start(data) {
     const card = element(column, "div", "graph-card");
     const runLabel = number == null ? "No successful run" : `Run ${number}`;
     element(card, "p", "graph-label", `${annotators[annotator]} · ${runLabel} · Argument graph`);
-    if (run?.status !== "success" || !Object.keys(run.nodes).length) {
-      const reason = succeeded(run) ? "No components extracted" : number == null ? "Missing annotation"
+    if (run?.status !== "success" || !Object.keys(run.nodes ?? {}).length) {
+      const reason = succeeded(run) ? (isTraining ? "Training export includes the run scores and availability" : "No components extracted") : number == null ? "Missing annotation"
         : `Missing annotation · ${scheduled ? annotationStatus(run) : "Run not scheduled"}`;
       element(card, "p", "empty", reason);
       return;
@@ -1418,9 +1613,39 @@ function start(data) {
   });
   resize.observe($("scatter"));
   resize.observe($("reply-scatter"));
+  return () => resize.disconnect();
 }
 
-readData().then(start).catch(error => {
+async function launch() {
+  const menu = $("dataset");
+  const datasets = { heldout: await readData("heldout-data") };
+  const trainingOption = menu.querySelector('[value="train"]');
+  trainingOption.disabled = !$("training-data").textContent.length;
+  if (trainingOption.disabled) trainingOption.textContent += " · unavailable";
+  let current = "heldout";
+  let cleanup = start(datasets[current]);
+  menu.onchange = async () => {
+    const next = menu.value;
+    if (next === current || menu.selectedOptions[0]?.disabled) return;
+    menu.disabled = true;
+    try {
+      datasets[next] ??= await readData("training-data");
+      cleanup();
+      cleanup = start(datasets[next]);
+      current = next;
+    } catch (error) {
+      cleanup = start(datasets[current]);
+      $("load-status").hidden = false;
+      $("load-status").textContent = `The training ensemble export could not open. ${error.message}`;
+      console.error(error);
+    } finally {
+      menu.value = current;
+      menu.disabled = false;
+    }
+  };
+}
+
+launch().catch(error => {
   $("load-status").hidden = false;
   $("load-status").textContent = `The explorer could not open its embedded data. ${error.message}`;
   console.error(error);

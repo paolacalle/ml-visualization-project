@@ -292,7 +292,7 @@ def demo_pair(pairs, replies):
     return {"pair": pair_id, "feature": feature}
 
 
-def build(heldout, output):
+def build(heldout, output, ensemble_visual=None):
     visual = heldout / "evaluation/visualization"
     manifest = json.loads((visual / "manifest.json").read_text())
     for name in ("pairs", "predictions", "feature_log_odds_contributions", "pair_argumentative_features",
@@ -318,12 +318,16 @@ def build(heldout, output):
     packed = base64.b64encode(gzip.compress(json.dumps(
         data, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
     ).encode(), mtime=0)).decode()
+    if ensemble_visual is None:
+        default = heldout.parent / "full_training/predictive/ensembles/visualization.json.gz"
+        ensemble_visual = default if default.is_file() else None
+    training_data = base64.b64encode(ensemble_visual.read_bytes()).decode() if ensemble_visual else ""
     replacements = {
-        "DATA": packed, "D3": (HERE / "vendor/d3.min.js").read_text(),
+        "DATA": packed, "TRAINING": training_data, "D3": (HERE / "vendor/d3.min.js").read_text(),
         "D3_LICENSE": "<!-- D3 redistribution notice\n" + (HERE / "vendor/D3-LICENSE").read_text() + "-->",
         "CSS": (HERE / "slide.css").read_text(), "APP": (HERE / "explorer.js").read_text(),
     }
-    html = re.sub(r"<!-- (DATA|D3|D3_LICENSE|CSS|APP) -->", lambda m: replacements[m[1]],
+    html = re.sub(r"<!-- (DATA|TRAINING|D3|D3_LICENSE|CSS|APP) -->", lambda m: replacements[m[1]],
                   (HERE / "slide.html").read_text())
     output.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as target:
@@ -339,5 +343,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--heldout", type=Path, default=HELDOUT)
     parser.add_argument("--output", type=Path, default=HERE / "index.html")
+    parser.add_argument("--ensemble-visual", type=Path, help="Explicit path to the training-only visualization.json.gz.")
     options = parser.parse_args()
-    build(options.heldout, options.output)
+    build(options.heldout, options.output, options.ensemble_visual)

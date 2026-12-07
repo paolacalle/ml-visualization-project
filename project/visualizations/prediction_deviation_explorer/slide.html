@@ -22,6 +22,10 @@
     <section class="panel comparison-panel" aria-labelledby="model-heading">
       <div class="panel-head"><h2 id="model-heading">Model comparison</h2></div>
       <div class="controls comparison-controls">
+        <label>Dataset <select id="dataset">
+          <option value="heldout">Frozen held-out</option>
+          <option value="train">Training · nested outer predictions</option>
+        </select></label>
         <label>Reference model <select id="reference-model"></select></label>
         <label>Comparison model <select id="comparison-model"></select></label>
         <button id="swap-models" type="button">Swap models</button>
@@ -104,9 +108,36 @@
       <div class="case-control"><label for="reply-case">Selected reply occurrence</label><select id="reply-case"></select></div>
     </section>
 
+    <section class="panel weight-panel" id="ensemble-weights" hidden aria-labelledby="weight-heading">
+      <div class="panel-head"><h2 id="weight-heading">Ensemble model reliance</h2></div>
+      <div class="ensemble-charts">
+        <div>
+          <div class="controls"><label>Ensemble <select id="weight-model"></select></label></div>
+          <p class="muted weight-detail" id="weight-detail"></p>
+          <div id="weight-plot"></div>
+          <p id="pair-weight" class="muted" role="status"></p>
+          <details class="manual-blend">
+            <summary>Manual blend for the selected training pair</summary>
+            <label>H3 probability weight <input type="range" id="manual-h3" min="0" max="1" step="0.01" value="0.5"></label>
+            <p id="manual-result" class="muted" role="status"></p>
+          </details>
+        </div>
+        <section id="confidence-comparison" aria-labelledby="confidence-heading" hidden>
+          <div class="panel-head">
+            <h3 id="confidence-heading">H2 and H3 confidence comparison</h3>
+            <span id="confidence-count" class="muted" role="status"></span>
+          </div>
+          <label class="contribution-filter"><input id="confidence-disagreements" type="checkbox" checked>Decisive disagreements only</label>
+          <div class="reply-key muted" id="confidence-legend"></div>
+          <div id="confidence-plot"></div>
+          <div id="confidence-tip" class="tooltip" role="tooltip" hidden></div>
+        </section>
+      </div>
+    </section>
+
     <div class="analysis">
       <section class="panel anatomy" aria-labelledby="anatomy-heading">
-        <div class="panel-head"><h2 id="anatomy-heading">Argument anatomy</h2></div>
+        <div class="panel-head"><h2 id="anatomy-heading" tabindex="-1">Argument anatomy</h2></div>
         <p id="case-context" class="muted"></p>
         <div class="controls inspector-controls">
           <label>Highlight <select id="highlight">
@@ -156,6 +187,7 @@
   </div>
 </main>
 <script id="heldout-data" type="application/octet-stream"><!-- DATA --></script>
+<script id="training-data" type="application/octet-stream"><!-- TRAINING --></script>
 <script><!-- D3 --></script>
 <script><!-- APP --></script>
 </body>

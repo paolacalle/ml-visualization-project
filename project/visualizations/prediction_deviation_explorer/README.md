@@ -31,3 +31,18 @@ The prediction decomposition groups the signed difference into shared features, 
 Click an argumentative feature to see its Gemini means, valid observation counts, run scores, and linked excerpts. A run button opens that exact run and keeps each reply’s graph distinct. Valid zeros count as observations. Excerpts with ambiguous offsets stay unplaced.
 
 Choose a relationship in the legend to isolate that type across visible graphs. Solid arrows are explicit and dashed arrows are inferred. Hover or focus an arrow to preview both endpoint nodes and their archived source spans.
+
+## Training ensemble exploration
+
+Select **Training · nested outer predictions** in the **Dataset** menu to compare the archived-training H2, H3, and H10 predictions with E0–E8. The training comparison has its own 3,053-pair cohort and registry. The ensemble panel shows H2/H3 mixture weights, E2 stacking coefficients, or the base selected by E6–E8. The confidence scatter opens on decisive H2/H3 disagreements. The diagonal marks equal raw confidence, and selecting a point opens its argument inspector. The manual slider previews a blend for the selected training pair. Frozen held-out is the default dataset and keeps its published model registry and exact feature decomposition.
+
+E6 uses archived raw margins. E7 ranks margins after training-only, positive zero-intercept logit scaling. E8 chooses relative margin multipliers using the archived grouped inner validation folds. Each selector returns the chosen base model’s original probability and gives H2 priority for equal confidence. The report includes raw and calibrated confidence curves, model selection rates, and accuracy among decisive disagreements.
+
+Regenerate the training-only report and exports before rebuilding the slide.
+
+```sh
+.venv/bin/python project/llm_argumentative_experiment/scripts/evaluate_ensembles.py
+.venv/bin/python project/visualizations/prediction_deviation_explorer/build.py
+```
+
+The training run writes `ensemble_report.md`, Parquet and CSV tables, and `visualization.json.gz` under `project/llm_argumentative_experiment/data/results/full_training/predictive/ensembles`. Use `--audit-only` to check candidate availability or `--core-only` to run E0–E3. The slide builder picks up the training visualization export when it exists, and also accepts it through `--ensemble-visual`. The training view includes original replies and archived run scores. Its graph excerpts and exact feature decomposition are available in the frozen held-out view.
