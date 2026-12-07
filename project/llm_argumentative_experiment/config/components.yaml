@@ -1,0 +1,162 @@
+version: "0.1.0"
+
+description: >
+  Taxonomy for identifying argumentative components
+  in ChangeMyView original posts and opening replies.
+
+components:
+
+  claim:
+    definition: >
+      An explicitly asserted proposition that
+      contributes to the author's argument.
+
+    inclusion_criteria:
+      - Expresses an argumentative proposition.
+      - May express a qualified or uncertain position.
+      - May also function as a premise or conclusion.
+
+    exclusion_criteria:
+      - Greetings and conversational filler.
+      - Questions that do not assert a proposition.
+      - Unrelated statements.
+
+    examples:
+      positive:
+        - "College education should be free."
+        - "Free tuition could reduce inequality."
+
+      negative:
+        - "Thanks for sharing your opinion."
+        - "What do you think?"
+
+  premise:
+    definition: >
+      A proposition presented as a reason to
+      accept another argumentative proposition.
+
+    inclusion_criteria:
+      - Provides justification for another proposition.
+      - May be factual, hypothetical or evaluative.
+      - May also function as a conclusion.
+
+    exclusion_criteria:
+      - Assertions without an identifiable supporting function.
+      - Unrelated background information.
+
+    examples:
+      positive:
+        - "Student debt limits economic mobility."
+
+      negative:
+        - "I attended college in 2019."
+
+  evidence:
+    definition: >
+      Information presented to substantiate
+      an argumentative proposition.
+
+    inclusion_criteria:
+      - Empirical observations or statistics.
+      - Research findings or expert references.
+      - Relevant examples or personal experiences.
+
+    exclusion_criteria:
+      - Unsupported assertions presented without substantiation.
+      - Examples unrelated to the argument.
+
+    examples:
+      positive:
+        - "A survey found that graduates delay buying homes."
+
+      negative:
+        - "Everyone knows student debt is bad."
+
+  conclusion:
+    definition: >
+      A proposition presented as following
+      from one or more supporting reasons.
+
+    inclusion_criteria:
+      - Explicitly stated inferential outcome.
+      - May be an intermediate or final conclusion.
+      - Does not require an explicit conclusion marker.
+
+    exclusion_criteria:
+      - Statements without identifiable supporting reasoning.
+      - Closing remarks without argumentative content.
+
+    examples:
+      positive:
+        - "Therefore, free tuition could improve mobility."
+
+      negative:
+        - "That is all I have to say."
+
+  question:
+    definition: >
+      An explicit inquiry that contributes to the
+      argumentative discussion by seeking clarification,
+      challenging reasoning, introducing an alternative
+      perspective, or encouraging reconsideration.
+
+    inclusion_criteria:
+      - Seeks clarification of a position or assumption.
+      - Challenges a claim, premise, or conclusion.
+      - Encourages reconsideration of a viewpoint.
+      - Exposes a potential contradiction.
+      - Includes rhetorical questions with argumentative relevance.
+      - Introduces an alternative or hypothetical scenario
+        through inquiry.
+
+    exclusion_criteria:
+      - Greetings or conversational pleasantries.
+      - Questions unrelated to the argument.
+      - Procedural or administrative questions.
+      - Quoted questions that the author is not themselves asking.
+
+    examples:
+      positive:
+        - "What evidence supports that assumption?"
+        - "Would your argument still hold if tuition were lower?"
+        - "How do you reconcile those two positions?"
+        - "Why should access to education depend on income?"
+
+      negative:
+        - "How are you doing?"
+        - "Can someone explain how to award a delta?"
+        - "Did my comment go through?"
+
+rules:
+  allow_multiple_roles: true
+  require_exact_text_span: true
+  allow_implicit_components: false
+  allow_disconnected_components: true
+  identify_op_components: true
+  identify_reply_components: true
+  verify_factual_accuracy: false
+  include_argumentative_questions: true
+  infer_unstated_answers: false
+  require_question_mark: false
+  allow_question_role_overlap: true
+
+  segmentation_guidelines:
+    - Identify the smallest meaningful argumentative
+      component that preserves its intended meaning.
+
+    - Separate distinct propositions when possible.
+
+    - Do not split a single proposition unnecessarily.
+
+    - Assign multiple roles to the same component
+      rather than creating duplicate components.
+
+    - Preserve qualifiers and negations that affect meaning.
+
+    - Extract components directly from the original text
+      without paraphrasing or rewriting them.
+
+    - Preserve enough context for the component
+      to remain interpretable.
+
+    - Do not invent missing premises or conclusions.

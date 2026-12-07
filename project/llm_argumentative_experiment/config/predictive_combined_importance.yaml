@@ -1,0 +1,7 @@
+version: 1
+dataset_split: train
+reference_protocol: predictive_final_explicit.yaml
+expected_pairs: 3053
+permutation_seed: 71031
+permutation_repeats: 100
+short_word_threshold: 100

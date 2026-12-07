@@ -1,0 +1,63 @@
+{
+  "is_valid": false,
+  "errors": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.nodes[1].roles[0]",
+      "message": "'perspective_acknowledgment' is not one of ['claim', 'premise', 'evidence', 'conclusion', 'question']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.nodes[3].roles[1]",
+      "message": "'personal_anecdote' is not one of ['claim', 'premise', 'evidence', 'conclusion', 'question']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.nodes[4].roles[1]",
+      "message": "'reframing' is not one of ['claim', 'premise', 'evidence', 'conclusion', 'question']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.features.perspective_acknowledgment.evidence[0].source",
+      "message": "'R1' is not one of ['op', 'reply']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.features.reframing.evidence[0].source",
+      "message": "'R4' is not one of ['op', 'reply']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.features.op_relevance.evidence[0].source",
+      "message": "'R2' is not one of ['op', 'reply']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.features.op_relevance.evidence[1].source",
+      "message": "'R3' is not one of ['op', 'reply']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.features.op_relevance.evidence[2].source",
+      "message": "'R4' is not one of ['op', 'reply']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.features.evidence_integration.evidence[0].source",
+      "message": "'R2' is not one of ['op', 'reply']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.features.evidence_integration.evidence[1].source",
+      "message": "'R3' is not one of ['op', 'reply']"
+    }
+  ],
+  "warnings": [],
+  "statistics": {
+    "exact_span_count": 0,
+    "recovered_span_count": 0,
+    "ambiguous_span_count": 0,
+    "unmatched_span_count": 0
+  },
+  "spans": {}
+}

@@ -8,8 +8,14 @@ psycopg[binary]==3.3.6
 # .env configuration (provides the dotenv import)
 python-dotenv==1.2.4
 
+openai
+
 # Parquet extraction, metadata reading, and TextStore
 pyarrow==26.0.0
+
+pyyaml
+jsonschema
+networkx
 
 pandas
 # Local cmv_data package; keep dependency versions aligned with pyproject.toml.

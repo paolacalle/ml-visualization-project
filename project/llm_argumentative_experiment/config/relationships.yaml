@@ -1,0 +1,192 @@
+version: "0.1.0"
+
+description: >
+  Taxonomy of directed argumentative relationships
+  between components in ChangeMyView original posts
+  and opening replies.
+
+relationships:
+
+  supports:
+    definition: >
+      The source component provides a reason,
+      justification, or evidence for accepting
+      the target component.
+
+    inclusion_criteria:
+      - Provides logical justification.
+      - Provides relevant supporting evidence.
+      - Explains why the target proposition holds.
+      - Establishes an intermediate reasoning step.
+
+    exclusion_criteria:
+      - Merely repeats the target proposition.
+      - Shares a topic without providing justification.
+      - Agrees without providing a supporting reason.
+
+    examples:
+      positive:
+        - source: "Student debt limits economic mobility."
+          target: "College should be free."
+
+      negative:
+        - source: "College should be free."
+          target: "Universities should not charge tuition."
+
+
+  attacks:
+    definition: >
+      The source component challenges the validity,
+      applicability, justification, or implications
+      of the target component.
+
+    inclusion_criteria:
+      - Directly challenges a proposition.
+      - Challenges an underlying assumption.
+      - Identifies a contradiction.
+      - Provides a counterexample.
+      - Questions the validity of reasoning.
+      - Challenges a proposition through inquiry.
+
+    exclusion_criteria:
+      - Personal attacks unrelated to the argument.
+      - Unrelated alternative viewpoints.
+      - Neutral clarification questions.
+
+    examples:
+      positive:
+        - source: "Free tuition could increase inequality."
+          target: "Free tuition always reduces inequality."
+
+        - source: "What evidence supports that assumption?"
+          target: "Free education is economically unsustainable."
+
+      negative:
+        - source: "You are an idiot."
+          target: "College should be free."
+
+
+  concedes:
+    definition: >
+      The source component acknowledges the full
+      or partial validity of an opposing proposition.
+
+    inclusion_criteria:
+      - Explicitly acknowledges a valid opposing point.
+      - Accepts part of an opposing argument.
+      - Recognizes a legitimate opposing concern.
+
+    exclusion_criteria:
+      - Acknowledges the existence of a viewpoint
+        without accepting its validity.
+      - Expresses politeness without agreement.
+      - Expresses hypothetical agreement only.
+
+    examples:
+      positive:
+        - source: "I agree that tuition subsidies are expensive."
+          target: "Tuition subsidies are expensive."
+
+      negative:
+        - source: "I understand that you believe this."
+          target: "Tuition subsidies are expensive."
+
+
+  qualifies:
+    definition: >
+      The source component introduces a condition,
+      exception, or limitation that narrows the
+      applicability of the target component.
+
+    inclusion_criteria:
+      - Introduces an exception.
+      - Specifies a necessary condition.
+      - Restricts the scope of a proposition.
+      - Identifies circumstances under which
+        the proposition may not hold.
+
+    exclusion_criteria:
+      - Completely rejects the target proposition.
+      - Introduces an unrelated proposition.
+      - Adds information without limiting applicability.
+
+    examples:
+      positive:
+        - source: "Only when adequate funding is available."
+          target: "Free college improves educational access."
+
+      negative:
+        - source: "Free college is a terrible idea."
+          target: "Free college improves educational access."
+
+
+  references:
+    definition: >
+      The source component explicitly engages with
+      the target component without establishing
+      a more specific argumentative relationship.
+
+    inclusion_criteria:
+      - Restates a proposition for discussion.
+      - Requests clarification.
+      - Explicitly refers to another component.
+
+    exclusion_criteria:
+      - Merely discusses the same general topic.
+      - Has no identifiable target component.
+      - Already has a more specific relationship
+        with the same target.
+
+    examples:
+      positive:
+        - source: "What do you mean by economically unsustainable?"
+          target: "Free education is economically unsustainable."
+
+      negative:
+        - source: "Education is important."
+          target: "Free education is economically unsustainable."
+
+
+rules:
+  directed: true
+  allow_self_loops: false
+  allow_multiple_relationships: true
+  allow_disconnected_components: true
+  allow_duplicate_edges: false
+  require_textual_grounding: true
+  allow_inferred_relationships: true
+  require_inferred_flag: true
+  force_relationship_assignment: false
+
+  allowed_connections:
+    - source: op
+      target: op
+
+    - source: reply
+      target: reply
+
+    - source: reply
+      target: op
+
+  inference_guidelines:
+    - Relationships may be inferred between
+      explicitly identified components.
+
+    - Inferred relationships must have reasonable
+      textual grounding.
+
+    - Do not invent unstated argumentative components
+      to establish relationships.
+
+    - Mark inferred relationships explicitly.
+
+    - Do not establish relationships solely because
+      two components discuss the same topic.
+
+    - Leave components disconnected when no
+      identifiable relationship exists.
+
+  edge_identity:
+    - source
+    - target
+    - type

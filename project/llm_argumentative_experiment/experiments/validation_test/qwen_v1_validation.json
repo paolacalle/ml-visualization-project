@@ -1,0 +1,33 @@
+{
+  "is_valid": false,
+  "errors": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.nodes[1].roles[0]",
+      "message": "'concedes' is not one of ['claim', 'premise', 'evidence', 'conclusion', 'question']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.nodes[2].roles[1]",
+      "message": "'attacks' is not one of ['claim', 'premise', 'evidence', 'conclusion', 'question']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.nodes[4].roles[0]",
+      "message": "'reframing' is not one of ['claim', 'premise', 'evidence', 'conclusion', 'question']"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "path": "$.nodes[4].roles[1]",
+      "message": "'attacks' is not one of ['claim', 'premise', 'evidence', 'conclusion', 'question']"
+    }
+  ],
+  "warnings": [],
+  "statistics": {
+    "exact_span_count": 0,
+    "recovered_span_count": 0,
+    "ambiguous_span_count": 0,
+    "unmatched_span_count": 0
+  },
+  "spans": {}
+}

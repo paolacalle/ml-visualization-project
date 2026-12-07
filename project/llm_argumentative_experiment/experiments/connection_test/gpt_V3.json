@@ -1,0 +1,107 @@
+{
+  "model_name": "gpt",
+  "requested_model": "openai/gpt-5-nano",
+  "returned_model": "openai/gpt-5-nano",
+  "response_id": "gen-1796528600-oyJeF3cSdMTahqp9QnKa",
+  "provider": "OpenAI",
+  "timestamp": "2026-12-06T03:43:20.785319+00:00",
+  "latency_seconds": 2.754181541997241,
+  "finish_reason": "stop",
+  "content": "{\"nodes\":[{\"local_id\":\"O1\",\"source\":\"op\",\"text\":\"College education should not be free because it would increase government spending and place an unfair burden on taxpayers.\",\"roles\":[\"claim\",\"premise\"]},{\"local_id\":\"O2\",\"source\":\"op\",\"text\":\"College education should not be free because it would increase government spending and place an unfair burden on taxpayers.\",\"roles\":[\"premise\"]}],\"edges\":[{\"source\":\"O1\",\"target\":\"O2\",\"type\":\"supports\",\"inferred\":false}],\"features\":{ \"contradiction_identification\":{\"value\":0,\"status\":\"valid\",\"evidence\":[{\"source\":\"op\",\"text\":\"College education should not be free because it would increase government spending and place an unfair burden on taxpayers.\"}]},\"anticipated_objection\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"alternative_explanation\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"causal_reasoning\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"counterexample\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"assumption_challenge\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"reasoning_development\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"empirical_evidence\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"statistical_evidence\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"personal_anecdote\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"analogy\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"hypothetical_example\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"common_ground\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"perspective_acknowledgment\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"qualified_disagreement\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"emotional_appeal\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"reframing\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"op_relevance\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"evidence_integration\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]}}}",
+  "usage": {
+    "completion_tokens": 497,
+    "prompt_tokens": 11924,
+    "total_tokens": 12421,
+    "completion_tokens_details": {
+      "accepted_prediction_tokens": null,
+      "audio_tokens": 0,
+      "reasoning_tokens": 0,
+      "rejected_prediction_tokens": null,
+      "text_tokens": null,
+      "image_tokens": 0
+    },
+    "prompt_tokens_details": {
+      "audio_tokens": 0,
+      "cache_write_tokens": 0,
+      "cached_tokens": 11776,
+      "image_tokens": null,
+      "text_tokens": null,
+      "video_tokens": 0
+    },
+    "cost": 0.00026508,
+    "is_byok": false,
+    "cost_details": {
+      "upstream_inference_cost": 0.00026508,
+      "upstream_inference_prompt_cost": 6.628e-05,
+      "upstream_inference_completions_cost": 0.0001988
+    }
+  },
+  "raw_response": {
+    "id": "gen-1796528600-oyJeF3cSdMTahqp9QnKa",
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\"nodes\":[{\"local_id\":\"O1\",\"source\":\"op\",\"text\":\"College education should not be free because it would increase government spending and place an unfair burden on taxpayers.\",\"roles\":[\"claim\",\"premise\"]},{\"local_id\":\"O2\",\"source\":\"op\",\"text\":\"College education should not be free because it would increase government spending and place an unfair burden on taxpayers.\",\"roles\":[\"premise\"]}],\"edges\":[{\"source\":\"O1\",\"target\":\"O2\",\"type\":\"supports\",\"inferred\":false}],\"features\":{ \"contradiction_identification\":{\"value\":0,\"status\":\"valid\",\"evidence\":[{\"source\":\"op\",\"text\":\"College education should not be free because it would increase government spending and place an unfair burden on taxpayers.\"}]},\"anticipated_objection\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"alternative_explanation\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"causal_reasoning\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"counterexample\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"assumption_challenge\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"reasoning_development\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"empirical_evidence\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"statistical_evidence\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"personal_anecdote\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"analogy\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"hypothetical_example\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"common_ground\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"perspective_acknowledgment\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"qualified_disagreement\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"emotional_appeal\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"reframing\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"op_relevance\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]},\"evidence_integration\":{\"value\":0,\"status\":\"valid\",\"evidence\":[]}}}",
+          "refusal": null,
+          "role": "assistant",
+          "annotations": null,
+          "audio": null,
+          "function_call": null,
+          "tool_calls": null,
+          "reasoning": null,
+          "reasoning_details": [
+            {
+              "type": "reasoning.encrypted",
+              "data": "gAAAAABrFNnZgFc2tznYVzCNexhCsZe0KVEFeUn4aprV0HnM_e6291qUyGanihrX0U08VQ4RDf2YBntHXzw5XuVpLWOW6UbxeIC5nXuUI86p3nMb8LKtU_UsoFhq0QlESV972X7CARy6XfcVB5UuYw9NQODxaMxmnxmmaUA5c38fxqjvL9oxIsh25rn5j298XKogup6NWLBQ50G_-HfOjG1sjQFefKwo6o0-mEYbIpRdGB7N9UrB3j7mvodvhsIkT94XXauW6LK-JnfCRGxXgfVMYATdaI7YUz3vFOECGxs6DzZvq8aZcKr9gk4x7xBMqUjSOoEPbTbTk0Yp4JncR2zRnjWbiJ1mj5y3UGhki60TvC9JVq_h6GOiIYufynp7TkPDCcv6FpRjhbbbx7owr4jcJSfu09p2FbquWES0v3NeYEYNBDbzrGCft8p4YZxxYmO__n4f5yWxKvMmYZiUVdBHiq7xV2xi0smotVYXb_XaBs7_aFEgVb1JwNYQjLQN3Os5jDr2FuoGXev3neb5d1PpZEre2eeXZBbbeO2xtM8FLoXAdHa-QjFI8q6qmZDKKxCXiGr_w2vdrTo9LMCBiMmQpD3eXROMJ7fvKy4nETfN2jTE-xE9dXK2hxkC4c2hwo2ETN2v6DzTh2bPBKVjumkSNl54FJ_463OcQYod3dtTm6JnIxBdDvUJ9Ry5j1GY_xWFBdLolUUOhbtdda19Wi98IudvVOPtoXUEIeTw-I34IJ6KfcTPkr9PYCiX_Y0cylHbA4ZVmrcHPTj2Kfk6Y7UFBhR5xpub2ED6DCFnncKjG9mFcLGh21jmmHSsD3iv9VpwinWRRJvRIjedTpXrCUmk8s7ZC0jwOeP-opiWf9VFYQLTpwPfW4kbndEv9TY5l1BC5Dc9zAhHIFs_wEdOXuGfoFFQ2GCMwJHrtByJMmCY-pkoiWjVCigeZtmvFKYKuVsbVz93t7rkiVTD65KgeeFe3a8psdMCP9y-fkJV6SMLkNcF3WG9MHTfZbBxOELgLJn_t0Ij3nkeFb-QKBmmAic9f0Pl_nRt5MmC58J7Lu0ZuJvZ0RUabeecWoC0GmyqaDNok5zT7fPmcur9ODTG7XepYrAfd4Wq0xvbasRPQfGMgIjtcxQUyS-hwFPofb9VjL3PXdHHu22dcHKH_FXSRcxBkf4upwvkosW7pbYYX7EUHrrHvoMaRiMMlt5AEpxmKRPRWsnXo_nMxuGEoXgG9B9H2pDxJ5M6vMUBMAxUw67baAkbLOIxow-VTX9SbGGAAZEohN7gItI9PSyweh5EZ8Bn2vy6NlY9QlSvs0kXC2bdcOrO2hs12WdScQtfz-39WJi5O4Uu9jgioqi9EVlr5S791w2sLUATO_F3m9erZRbRs7pvWb8VKZfq7iqVrGmPlfHnIYhWRQma5M-UPEgEF1cwoY_W_XesLhYkmIxKLQqRKpKuILIAgg85IruTh8W80GZNQe5UU2wehOiM7d7Qi-Kxo68eOueALpBjko-BSQNYcHvD7xWU7LtynQiTiAhkKFnf74EnbApHntEbwvM63EdnfySHLT4z0oHAH-wirTOBWmfDkUHDrHNV07uOmDUDKYOCekKk8lPxc3B88n-N2f5DFqPh3eleYhcbdDN2qkzizJUgk1_XoZr0iE_mXbyxTv0z1fOEKM6-5Ra293AFvYtohAMqS6Kfe4CnBv_CzTV5CXvUKVFgmUUv9wS-iWOzqCdsyFHHunEOjxp8QqGgqneKzkOwL_EOuFAdEr4FGsn0HXnmTXfa2uYeSfbuR9r4aRo3_ZxGGAcivxSZbzTwzeN1O8ZK7suajd3NEAx0SJE39F48bP3qwZYQN5neE0ro-FGg3vczz4HKwHHZCvXs1r2bWTcb-O5PDAfM9no7DDYuNMRTcML7OF7Se1epaQ64FL31zOvpxGLNoPcveD6dCIsb3bmmIMhBb1rNI0bW2biHTsXDDdb78GTDfIuxJUDFO6RtlUV_CI_jbSIytlDloaMSo7o4XJgHxw==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ",
+              "format": "openai-responses-v1",
+              "id": "rs_043190342e5b9b5a016b14d9d95d5087d192d26705a202a9fa",
+              "index": 0
+            }
+          ]
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796528600,
+    "model": "openai/gpt-5-nano",
+    "object": "chat.completion",
+    "metadata": null,
+    "moderation": null,
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 497,
+      "prompt_tokens": 11924,
+      "total_tokens": 12421,
+      "completion_tokens_details": {
+        "accepted_prediction_tokens": null,
+        "audio_tokens": 0,
+        "reasoning_tokens": 0,
+        "rejected_prediction_tokens": null,
+        "text_tokens": null,
+        "image_tokens": 0
+      },
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 11776,
+        "image_tokens": null,
+        "text_tokens": null,
+        "video_tokens": 0
+      },
+      "cost": 0.00026508,
+      "is_byok": false,
+      "cost_details": {
+        "upstream_inference_cost": 0.00026508,
+        "upstream_inference_prompt_cost": 6.628e-05,
+        "upstream_inference_completions_cost": 0.0001988
+      }
+    },
+    "provider": "OpenAI"
+  },
+  "response_format": "json_schema",
+  "generation_schema_hash": "80c133c39987f9f9439a731f401bafd6cbf67c80a3d5c7e9805b99ffc854a744"
+}

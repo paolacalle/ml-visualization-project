@@ -1,0 +1,20 @@
+version: 1
+dataset_split: train
+expected_training_pairs: 3451
+expected_gemini_complete_pairs: 3053
+gemini_scheduled_runs: 3
+minimum_valid_runs_per_feature_reply: 1
+seed: 42
+inner_folds: 3
+penalties: [l2, l1]
+c_values: [0.001, 0.01, 0.1, 1, 10]
+selection_metric: mean_inner_validation_log_loss
+solver: saga
+tolerance: 0.00001
+max_iterations: 20000
+deferred_experiments:
+  - Gemini repetition sensitivity on each eligible cohort and on the fixed one-run-complete cohort.
+  - Matched single-run Gemini versus GPT on pairs complete for both.
+  - Hybrid comparisons on a fixed common cohort, with fold-specific availability reported separately.
+  - Hybrid annotator selection may choose Gemini for every feature.
+  - Reliability, incremental predictive, and L1 top-k feature selection at 3, 5, 10, 15, and 25.

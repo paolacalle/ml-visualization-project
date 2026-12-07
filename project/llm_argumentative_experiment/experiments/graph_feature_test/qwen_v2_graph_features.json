@@ -1,0 +1,107 @@
+{
+  "claim_count": {
+    "value": 2,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [
+        "R2",
+        "R4"
+      ],
+      "edges": []
+    }
+  },
+  "premise_count": {
+    "value": 2,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [
+        "R1",
+        "R2"
+      ],
+      "edges": []
+    }
+  },
+  "multi_step_reasoning": {
+    "value": 0,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [],
+      "edges": []
+    }
+  },
+  "direct_rebuttal": {
+    "value": 1,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [
+        "R2",
+        "O1",
+        "R4"
+      ],
+      "edges": [
+        {
+          "source": "R2",
+          "target": "O1",
+          "type": "attacks",
+          "inferred": true
+        },
+        {
+          "source": "R4",
+          "target": "O1",
+          "type": "attacks",
+          "inferred": true
+        }
+      ]
+    }
+  },
+  "concession": {
+    "value": 1,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [
+        "R1",
+        "O1"
+      ],
+      "edges": [
+        {
+          "source": "R1",
+          "target": "O1",
+          "type": "concedes",
+          "inferred": false
+        }
+      ]
+    }
+  },
+  "op_claim_reference": {
+    "value": 1,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [
+        "R1",
+        "O1",
+        "R2",
+        "R4"
+      ],
+      "edges": [
+        {
+          "source": "R1",
+          "target": "O1",
+          "type": "concedes",
+          "inferred": false
+        },
+        {
+          "source": "R2",
+          "target": "O1",
+          "type": "attacks",
+          "inferred": true
+        },
+        {
+          "source": "R4",
+          "target": "O1",
+          "type": "attacks",
+          "inferred": true
+        }
+      ]
+    }
+  }
+}

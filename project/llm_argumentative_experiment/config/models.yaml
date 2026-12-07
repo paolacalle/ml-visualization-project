@@ -1,0 +1,36 @@
+version: "0.2.0"
+
+provider:
+  name: openrouter
+  base_url: https://openrouter.ai/api/v1
+  api_key_env: OPENROUTER_API_KEY
+
+defaults:
+  max_tokens: 8192
+  response_format: json_object
+  strict_schema: true
+  allow_fallbacks: false
+
+models:
+  qwen:
+    enabled: false
+    model_id: qwen/qwen3.7-flash
+    family: qwen
+    response_format: json_object
+    parameters:
+      temperature: 0.3
+      reasoning_enabled: false
+
+  gpt:
+    enabled: true
+    model_id: openai/gpt-5-nano
+    family: gpt
+    response_format: json_schema
+    parameters:
+      reasoning_effort: low
+
+  gemini:
+    enabled: true
+    model_id: google/gemini-2.5-flash-lite
+    family: gemini
+    response_format: json_schema

@@ -1,0 +1,82 @@
+{
+  "claim_count": {
+    "value": 2,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [
+        "R2",
+        "R4"
+      ],
+      "edges": []
+    }
+  },
+  "premise_count": {
+    "value": 1,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [
+        "R1"
+      ],
+      "edges": []
+    }
+  },
+  "multi_step_reasoning": {
+    "value": 1,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [
+        "R3",
+        "R2",
+        "R4"
+      ],
+      "edges": [
+        {
+          "source": "R3",
+          "target": "R2",
+          "type": "supports",
+          "inferred": true
+        },
+        {
+          "source": "R2",
+          "target": "R4",
+          "type": "supports",
+          "inferred": true
+        }
+      ]
+    }
+  },
+  "direct_rebuttal": {
+    "value": 0,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [],
+      "edges": []
+    }
+  },
+  "concession": {
+    "value": 1,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [
+        "R1",
+        "O3"
+      ],
+      "edges": [
+        {
+          "source": "R1",
+          "target": "O3",
+          "type": "concedes",
+          "inferred": true
+        }
+      ]
+    }
+  },
+  "op_claim_reference": {
+    "value": 0,
+    "status": "valid",
+    "evidence": {
+      "node_ids": [],
+      "edges": []
+    }
+  }
+}
