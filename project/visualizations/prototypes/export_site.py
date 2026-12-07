@@ -8,6 +8,7 @@ adds the doctype, <head> and a small CSS reset, then copies js/ and data/ next t
 
 from __future__ import annotations
 
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -19,6 +20,14 @@ RESET = ("<style>html,body{margin:0}img{max-width:100%}[hidden]{display:none!imp
 
 def wrap(page: str) -> str:
     """Pages mark where their head ends with <!-- body -->; everything before it goes in <head>."""
+    protocol_marker = "<!-- argument protocol -->"
+    if protocol_marker in page:
+        experiment = SOURCE.parents[1] / "llm_argumentative_experiment"
+        protocol = json.dumps({
+            "system": (experiment / "prompts/system_v3.txt").read_text(),
+            "schema": (experiment / "schemas/extraction_v3.json").read_text(),
+        }).replace("<", "\\u003c")
+        page = page.replace(protocol_marker, f'<script type="application/json" id="argument-protocol">{protocol}</script>')
     head_end = page.index("<!-- body -->")
     head = page[:head_end].replace('<meta name="claude:viewport-fit-sides" content="cover">\n', "")
     body = page[head_end:]

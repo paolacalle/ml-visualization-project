@@ -75,7 +75,7 @@
   document.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target;
-    if (target.closest && target.closest("input, textarea, select, [contenteditable]")) return;
+    if (target.closest && target.closest("input, textarea, select, [contenteditable], dialog[open]")) return;
     const key = event.key;
     if (key === "ArrowRight" || key === "PageDown" || (key === " " && !target.closest("button"))) { event.preventDefault(); forward(); }
     else if (key === "ArrowLeft" || key === "PageUp") { event.preventDefault(); back(); }

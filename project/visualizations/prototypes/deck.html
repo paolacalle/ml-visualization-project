@@ -18,17 +18,30 @@
 <section class="slide title-slide" aria-label="Title">
   <p class="eyebrow">r/ChangeMyView · persuasion in online discussion</p>
   <h1>Anatomy of an Argument</h1>
-  <p class="lead">Predicting which arguments win a delta (Δ), and what they have in common</p>
+  <p class="lead"><em>A visual investigation of persuasion through machine learning.</em></p>
   <p class="team">Team 18 · Paola Calle · Evan Powell · George Buck · David Lopez</p>
   <aside class="notes">Introduce the team. Keys: arrow keys or a clicker move through slides; N shows these notes; F is full screen; T switches light and dark.</aside>
 </section>
 
 <!-- 2 · Research question -->
 <section class="slide statement" aria-label="Research question">
-  <p class="eyebrow">Research question</p>
-  <p class="big-q">What kinds of arguments are more likely to change someone’s mind?</p>
-  <p class="lead">Are there <b>semantic features</b> of an argument that help us predict whether it will change someone’s mind?</p>
-  <aside class="notes">This is RQ1. The second line is the harder version: not just “which reply wins” but whether anything about the content predicts it.</aside>
+  <p class="eyebrow">Main Research Question</p>
+
+  <p class="big-q">
+    What kinds of arguments are more likely to change someone’s mind?
+  </p>
+
+  <p class="lead">
+    Can <b>different representations of an argument</b> help us
+    better predict and understand persuasion?
+  </p>
+
+  <aside class="notes">
+    Our goal is twofold: to investigate whether different
+    representations improve our ability to predict persuasion
+    and to understand what distinguishes successful arguments
+    from unsuccessful ones.
+  </aside>
 </section>
 
 <!-- 3 · What is CMV -->
@@ -260,7 +273,97 @@
   <aside class="notes">This is the interesting “yes.” Replies that restate the post’s own wording win less often; replies that bring a new angle win more. A slightly more positive tone also helps. The gains are small, and the features were chosen on the training pairs, so treat this as exploratory until it is checked on held-out data.</aside>
 </section>
 
-<!-- 16 · Conversation structure -->
+<!-- Argumentative features · extraction -->
+<section class="slide argument-slide" aria-label="How we extract arguments">
+  <div class="slide-head">
+    <p class="eyebrow">Argumentative features</p>
+    <h2>We turn each reply into a graph and feature scores</h2>
+    <p class="lead">Can these features help predict which reply earns the delta beyond linguistic features, length, and timing?</p>
+  </div>
+  <div class="slide-body argument-body">
+    <div class="argument-flow" role="group" aria-label="Extraction pipeline">
+      <button type="button" data-argument-stage="prompt" aria-pressed="true"><b>Build the prompt</b><span>Original post + reply</span></button>
+      <button type="button" data-argument-stage="annotate" aria-pressed="false"><b>Extract annotations</b><span>Gemini ×3 · GPT ×1</span></button>
+      <button type="button" data-argument-stage="validate" aria-pressed="false"><b>Validate</b><span>Schema, spans, graph</span></button>
+      <button type="button" data-argument-stage="derive" aria-pressed="false"><b>Derive features</b><span>6 graph · 19 direct LLM</span></button>
+      <button type="button" data-argument-stage="aggregate" aria-pressed="false"><b>Aggregate runs</b><span>25 features per reply</span></button>
+    </div>
+    <div class="argument-stage-detail msg-card" id="argument-stage-detail" aria-live="polite">
+      <p>The prompt builder pairs the original post and one opening reply with the annotation definitions. Delta outcomes are reserved for classifier training and evaluation.</p>
+    </div>
+    <div class="argument-actions">
+      <button type="button" class="argument-control" data-open-argument="argument-prompt">Explore the prompt and schema</button>
+      <span class="note">Select a step to see what goes in and what comes out.</span>
+    </div>
+  </div>
+  <aside class="notes">About 40 seconds. Begin with the research question. The annotators extract components, relationships, and evidence-grounded semantic scores from the original post and opening reply. Validation checks the schema, exact source grounding, graph references, and feature statuses. Gemini 2.5 Flash-Lite has three independent runs per reply. GPT-5 Nano has one. Click Aggregate runs if asked about reliability. The primary comparison uses complete Gemini representations, with GPT fallback evaluated separately.</aside>
+</section>
+
+<!-- Argumentative features · representation -->
+<section class="slide argument-slide" aria-label="What the 25 features capture">
+  <div class="slide-head">
+    <p class="eyebrow">Argumentative features</p>
+    <h2>Graph rules and direct judgments capture different features</h2>
+    <p class="lead">The 25 predictors include 2 counts, 20 strategies, and 3 quality scores.</p>
+  </div>
+  <div class="slide-body argument-body">
+    <div class="argument-examples">
+      <div class="msg-card">
+        <span class="who">Graph-derived · binary</span>
+        <h3>Direct rebuttal</h3>
+        <div class="argument-graph">
+          <div><b>Reply claim</b><p>Frequent buses can replace car trips and reduce traffic.</p></div>
+          <button type="button" class="argument-control" id="argument-graph-edge" aria-pressed="true" aria-label="Include the attacks relationship">attacks →</button>
+          <div><b>OP claim</b><p>Expanding bus service will do little to reduce traffic.</p></div>
+        </div>
+        <p id="argument-graph-result" aria-live="polite">An attacks edge from the reply to the OP sets direct rebuttal to <b>1</b>.</p>
+      </div>
+      <div class="msg-card">
+        <span class="who">Direct LLM · ordinal</span>
+        <h3>Evidence integration</h3>
+        <div class="argument-actions" role="group" aria-label="Evidence integration examples">
+          <button type="button" class="argument-control" data-argument-rubric="0" aria-pressed="false">0 · Weak</button>
+          <button type="button" class="argument-control" data-argument-rubric="1" aria-pressed="false">1 · Partial</button>
+          <button type="button" class="argument-control" data-argument-rubric="2" aria-pressed="true">2 · Integrated</button>
+        </div>
+        <p id="argument-rubric-example" aria-live="polite">A study reports fewer car trips after bus service expanded. That supports the proposal because replacing car trips with bus trips reduces road demand.</p>
+      </div>
+    </div>
+    <p class="note">Illustrative transit examples. The study reference is hypothetical.</p>
+    <div class="argument-actions">
+      <span class="argument-math">x<sub>A</sub> − x<sub>B</sub> → regularized logistic regression → P(A wins)</span>
+      <button type="button" class="argument-control" data-open-argument="argument-catalog">Browse all 25 features</button>
+    </div>
+  </div>
+  <aside class="notes">About 50 seconds. The LLM supplies the nodes and the attacks edge. Python turns the edge into a binary feature. For evidence integration, the LLM applies a 0–2 rubric and supplies the supporting span. We subtract the averaged features of Reply B from Reply A. The intercept-free logistic model produces complementary probabilities when the replies are swapped. Training uses discussion-grouped folds and fold-local preprocessing. The frozen models are evaluated on separate held-out pairs.</aside>
+</section>
+
+<!-- Argumentative features · held-out result -->
+<section class="slide argument-slide" aria-label="What the held-out comparison showed">
+  <div class="slide-head">
+    <p class="eyebrow">Argumentative features · held-out evaluation</p>
+    <h2>The held-out comparison showed no clear improvement</h2>
+    <p class="lead">On 705 Gemini-complete pairs, adding all 25 argumentative features to P6 slightly lowered log loss. The interval crossed zero.</p>
+  </div>
+  <div class="slide-body cols-wide argument-body argument-results">
+    <div class="chart-box">
+      <h3>Change in log loss · H10 minus H2</h3>
+      <div class="chart" data-chart="argument-heldout"></div>
+      <p class="note">−0.00146 [−0.01133, +0.00908]. Lower is better. The nominal 95% interval resamples discussions.</p>
+    </div>
+    <div class="msg-card">
+      <h3>Where the models disagreed</h3>
+      <p><b>40</b> pairs were correct only under H10. <b>28</b> were correct only under H2.</p>
+      <p class="note">In one corrected case, H10 raised the actual winner’s pairwise win probability from 44.89% to 52.38%.</p>
+      <div class="argument-actions">
+        <a class="argument-control" href="../prediction_deviation_explorer/index.html" target="_blank" rel="noopener">Open the case explorer ↗</a>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">About 60–90 seconds with the demo. H2 uses flexible P6, including length and timing. H10 adds all 25 argumentative features. The point estimate favors H10 slightly, but the interval includes both improvement and deterioration. The 40 and 28 counts describe changed decisions at 50%. For the demo, open the explorer’s default corrected case, expand Argumentative quality, select Evidence integration, and click a highlighted passage to show the archived run and evidence. The log-odds breakdown describes model reliance on that case.</aside>
+</section>
+
+<!-- 19 · Conversation structure -->
 <section class="slide" aria-label="Comment trees">
   <div class="slide-head">
     <p class="eyebrow">Conversation structure</p>
@@ -270,19 +373,19 @@
   <aside class="notes">Each circle is one discussion. Click one to zoom in and read the exchange that won. Paola’s branch analysis finds the same pattern: chains that won a delta averaged 2.4 OP replies, against 0.66 for chains that didn’t.</aside>
 </section>
 
-<!-- 17 · Closing -->
+<!-- 20 · Closing -->
 <section class="slide" aria-label="Closing thoughts">
   <div class="slide-head">
     <p class="eyebrow">Closing thoughts</p>
-    <h2>Next time you’re in an argument, try…</h2>
+    <h2>Length and timing set a strong baseline</h2>
   </div>
   <div class="slide-body">
-    <div class="tbd-card"><b>TBD</b><span>Waiting on Evan’s and Paola’s results from their LLM semantic analysis.</span></div>
+    <p class="lead">Argument graphs let us inspect what individual replies do. The held-out comparison leaves open how much those features improve prediction.</p>
   </div>
-  <aside class="notes">Placeholder. Fill in once the LLM semantic analysis results are back.</aside>
+  <aside class="notes">Return to the research question. Length and timing predict delta winners well. The argument features give us concrete reasoning and evidence to inspect case by case.</aside>
 </section>
 
-<!-- 18 · Thanks -->
+<!-- 21 · Thanks -->
 <section class="slide statement" aria-label="Questions">
   <p class="eyebrow">Thank you</p>
   <p class="big-q">Questions?</p>
@@ -294,6 +397,33 @@
 </section>
 
 </main>
+<dialog class="argument-dialog" id="argument-prompt" aria-labelledby="argument-prompt-title">
+  <header>
+    <h3 id="argument-prompt-title">Annotation prompt and response</h3>
+    <form method="dialog"><button class="argument-control">Close</button></form>
+  </header>
+  <div class="argument-actions" role="group" aria-label="Prompt documents">
+    <button type="button" class="argument-control" data-argument-doc="system" aria-pressed="true">System</button>
+    <button type="button" class="argument-control" data-argument-doc="user" aria-pressed="false">User</button>
+    <button type="button" class="argument-control" data-argument-doc="response" aria-pressed="false">Response</button>
+    <button type="button" class="argument-control" data-argument-doc="schema" aria-pressed="false">Schema</button>
+  </div>
+  <p id="argument-doc-note" class="note">Frozen system instructions used in the held-out extraction.</p>
+  <pre id="argument-doc-text" class="code-card" tabindex="0"></pre>
+</dialog>
+
+<dialog class="argument-dialog" id="argument-catalog" aria-labelledby="argument-catalog-title">
+  <header>
+    <h3 id="argument-catalog-title">25 argumentative features</h3>
+    <form method="dialog"><button class="argument-control">Close</button></form>
+  </header>
+  <label class="argument-search">Search features <input type="search" id="argument-feature-search" autocomplete="off"></label>
+  <div class="argument-catalog">
+    <select id="argument-feature-select" size="8" aria-label="Argumentative feature"></select>
+    <div id="argument-feature-detail" class="msg-card" aria-live="polite"></div>
+  </div>
+</dialog>
+
 <nav class="deck-nav" aria-label="Slide controls">
   <button type="button" id="deck-theme" title="Light or dark (T)">Theme</button>
   <button type="button" id="deck-notes" title="Speaker notes (N)">Notes</button>
@@ -311,4 +441,7 @@
 <script src="js/p4_timelapse.js"></script>
 <script src="js/p9_forest.js"></script>
 <script src="js/deck_charts.js"></script>
+<script src="data/argumentative_catalog.js"></script>
+<!-- argument protocol -->
+<script src="js/deck_argumentative.js"></script>
 <script src="js/deck.js"></script>
