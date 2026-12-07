@@ -1,0 +1,7 @@
+version: 1
+dataset_split: train
+model_selection_config: predictive_full_gemini.yaml
+flexible_controls_config: predictive_length_sensitivity.yaml
+timing_run: "20261120T215308951157Z"
+short_word_threshold: 100
+gemini_representation: gemini_3
