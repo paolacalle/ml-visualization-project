@@ -350,7 +350,9 @@ def verify_workload(output):
     return configs, artifacts, ids, saved, imported
 
 
-def execute(output, configs, artifacts, ids, *, start_workers=WARMUP_WORKERS):
+def execute(output, configs, artifacts, ids, *, start_workers=WARMUP_WORKERS,
+            attempt_cap=ATTEMPT_CAP, cost_cap=COST_CAP, budget_factory=BatchBudget,
+            progress_writer=write_notes, spend=usage):
     database = output / "results.sqlite3"
     worker_store = TimedStore(database)
     extractor = ArgumentativeExtractor(configs, **artifacts)
@@ -366,20 +368,20 @@ def execute(output, configs, artifacts, ids, *, start_workers=WARMUP_WORKERS):
         # A restarted process reconfirms both routes in its first wave.
         workers = start_workers
         if previous is not None and previous["state"] == "interrupted":
-            write_notes(output, connection, "resuming after interruption")
+            progress_writer(output, connection, "resuming after interruption")
         first = True
         while True:
             wave = list(islice(pending, 200 if workers < 50 else 600))
             if not wave:
-                write_notes(output, connection, "complete")
+                progress_writer(output, connection, "complete")
                 return 0
-            totals = usage(connection)
-            remaining_attempts = ATTEMPT_CAP - totals["accounted_attempts"]
-            remaining_cost = COST_CAP - totals["accounted_usd"]
+            totals = spend(connection)
+            remaining_attempts = attempt_cap - totals["accounted_attempts"]
+            remaining_cost = cost_cap - totals["accounted_usd"]
             if remaining_attempts < attempts_per_task or remaining_cost < RESERVE * attempts_per_task:
-                write_notes(output, connection, "global budget stop")
+                progress_writer(output, connection, "global budget stop")
                 return 1
-            budget = BatchBudget(remaining_attempts, remaining_cost, RESERVE)
+            budget = budget_factory(remaining_attempts, remaining_cost, RESERVE)
             with connection:
                 wave_id = connection.execute("""
                     INSERT INTO full_waves(started_utc,workers,planned,prior_live_tasks,state)
@@ -399,13 +401,13 @@ def execute(output, configs, artifacts, ids, *, start_workers=WARMUP_WORKERS):
             except ProviderKeyLimit:
                 with connection:
                     recover_interrupted(connection, attempts_per_task)
-                write_notes(output, connection, "paused at provider key limit")
+                progress_writer(output, connection, "paused at provider key limit")
                 print("Provider key limit reached. New admission stopped.", flush=True)
                 return 3
             except BaseException:
                 with connection:
                     recover_interrupted(connection, attempts_per_task)
-                write_notes(output, connection, "interrupted")
+                progress_writer(output, connection, "interrupted")
                 raise
             data = wave_status(connection, [key for key, _ in wave], perf_counter() - start, worker_store.write_times)
             next_workers, reason = worker_decision(workers, data)
@@ -419,7 +421,7 @@ def execute(output, configs, artifacts, ids, *, start_workers=WARMUP_WORKERS):
                 connection.execute("UPDATE full_waves SET state='closed', metrics_json=? WHERE id=?",
                                    (json.dumps(data, default=str), wave_id))
             state = "route verification stop" if route_issues else "global budget stop" if result.stop_reason else "running"
-            write_notes(output, connection, state)
+            progress_writer(output, connection, state)
             print(f"Wave {wave_id} at {workers} workers — {data['completed_tasks']} saved, "
                   f"{data['tasks_per_minute']:.1f}/min, {data['decision']}.", flush=True)
             if route_issues or result.stop_reason:
