@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prediction Disagreement Explorer</title>
+  <!-- D3_LICENSE -->
+  <style><!-- CSS --></style>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <div>
+      <h1>Prediction Disagreement Explorer</h1>
+      <p>Frozen held-out predictions · H2 linguistic baseline vs. H10 with argumentative features</p>
+    </div>
+    <p class="cohort" id="cohort"></p>
+  </header>
+  <p id="load-status" role="status">Loading the frozen held-out data…</p>
+
+  <div id="workspace" hidden>
+    <div class="overview">
+      <section class="panel transitions" aria-labelledby="transitions-heading">
+        <div class="panel-head">
+          <h2 id="transitions-heading">Prediction transitions</h2>
+          <button type="button" id="all-transitions">Show all</button>
+        </div>
+        <div class="matrix" id="matrix" role="group" aria-label="H2 versus H10 prediction correctness">
+          <span></span><span class="matrix-label">H10 correct</span><span class="matrix-label">H10 incorrect</span>
+          <span class="matrix-label matrix-row">H2 incorrect</span>
+          <button type="button" class="quadrant" data-category="corrected"> <span></span> Corrected predictions</button>
+          <button type="button" class="quadrant" data-category="both-incorrect"> <span></span> Both incorrect</button>
+          <span class="matrix-label matrix-row">H2 correct</span>
+          <button type="button" class="quadrant" data-category="both-correct"> <span></span> Both correct</button>
+          <button type="button" class="quadrant" data-category="introduced"> <span></span> Introduced errors</button>
+        </div>
+      </section>
+      <section class="panel scatter-panel" aria-labelledby="scatter-heading">
+        <div class="panel-head">
+          <h2 id="scatter-heading">Case scatter plot</h2>
+          <span class="muted metric-count" id="visible-count" role="status"></span>
+        </div>
+        <div class="controls scatter-controls">
+          <label>Horizontal axis
+            <select id="axis">
+              <option value="change">Probability change (H10 − H2)</option>
+              <option value="probability">H2 winner probability</option>
+            </select>
+          </label>
+          <label>Length regime <select id="length"></select></label>
+          <label class="discussion-control">Discussion <select id="discussion"></select></label>
+        </div>
+        <div id="scatter"></div>
+        <div id="scatter-tip" class="tooltip" role="tooltip" hidden></div>
+        <div class="case-control"><label for="case">Selected pair</label><select id="case"></select></div>
+      </section>
+    </div>
+
+    <div class="analysis">
+      <section class="panel anatomy" aria-labelledby="anatomy-heading">
+        <div class="panel-head"><h2 id="anatomy-heading">Argument anatomy</h2></div>
+        <p id="case-context" class="muted"></p>
+        <div class="controls inspector-controls">
+          <label>Highlight <select id="highlight">
+            <option value="components">Argument components</option>
+            <option value="feature">Selected feature evidence</option>
+            <option value="compare">Annotator comparison</option>
+            <option value="plain">Plain text</option>
+          </select></label>
+          <label>Annotator <select id="annotator"></select></label>
+          <label>Extraction run <select id="run"></select></label>
+          <label class="feature-control">Argumentative feature <select id="feature"></select></label>
+        </div>
+        <div id="anatomy-content">
+          <p class="annotation-summary" id="annotation-summary" role="status"></p>
+          <div class="relationship-legend" aria-labelledby="relationship-heading">
+            <h3 id="relationship-heading">Argument relationships</h3>
+            <div id="relationship-filters" role="group" aria-label="Filter graphs by relationship type"></div>
+            <div class="relationship-key muted">
+              <span><i class="relationship-line" aria-hidden="true"></i>Explicit</span>
+              <span><i class="relationship-line inferred" aria-hidden="true"></i>Inferred</span>
+              <span id="relationship-count" role="status"></span>
+            </div>
+          </div>
+          <div id="documents" class="documents"></div>
+          <div id="span-details" class="span-details" role="status"></div>
+          <details id="feature-scores">
+            <summary>Feature scores</summary>
+            <div id="scores" class="score-tables"></div>
+          </details>
+        </div>
+      </section>
+      <section class="panel decomposition" aria-labelledby="decomp-heading">
+        <div class="panel-head"><h2 id="decomp-heading">Prediction deviation</h2></div>
+        <div id="prediction"></div>
+        <div class="controls">
+          <label>Contributions <select id="term-view">
+            <option value="grouped">Grouped</option>
+            <option value="individual">Individual features</option>
+          </select></label>
+        </div>
+        <p class="muted" id="decomp-check"></p>
+        <div id="contributions"></div>
+        <p class="muted model-note">Contributions describe the fitted models’ log-odds for the actual winner. They do not estimate causal effects.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<script id="heldout-data" type="application/octet-stream"><!-- DATA --></script>
+<script><!-- D3 --></script>
+<script><!-- APP --></script>
+</body>
+</html>
