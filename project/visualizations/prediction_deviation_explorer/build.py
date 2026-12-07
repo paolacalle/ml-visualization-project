@@ -57,9 +57,11 @@ def load_predictions(visual):
 
     arguments = defaultdict(dict)
     for row in rows(visual, "pair_argumentative_features", filters=[("representation", "=", "gemini")]):
-        arguments[row["pair_id"]][row["feature"]] = [
-            row["a_value"], row["b_value"], row["a_valid_runs"], row["b_valid_runs"],
-        ]
+        arguments[row["pair_id"]][row["feature"]] = {
+            side: {"value": row[f"{side}_value"], "count": row[f"{side}_valid_runs"],
+                   "runs": row[f"{side}_evidence_extraction_ids"] or []}
+            for side in ("a", "b")
+        }
 
     pairs = []
     max_residual = 0
@@ -81,6 +83,7 @@ def load_predictions(visual):
             "id": pair_id, "discussion": row["discussion_id"], "a": row["a_comment_id"],
             "b": row["b_comment_id"], "aWins": bool(row["a_wins"]), "regime": row["length_regime"],
             "p2": p2, "p10": p10, "category": CATEGORIES[row["correctness_category"]],
+            "p2A": row["probability_a_wins_baseline"], "p10A": row["probability_a_wins_augmented"],
             "terms": terms, "argument": arguments[pair_id],
         })
     if len({pair["id"] for pair in pairs}) != len(pairs) or Counter(p["category"] for p in pairs) != COUNTS:
@@ -128,8 +131,13 @@ def checked_span(spans, path, quote, source, texts, offsets):
 
 
 def load_annotations(heldout, visual, discussions, replies, keys):
-    checkpoints = {row["extraction_id"]: row for row in rows(visual, "annotation_checkpoints")
-                   if (row["discussion_id"], row["reply_id"]) in keys and row["phase"] == "heldout"}
+    checkpoints, schedule = {}, defaultdict(set)
+    for row in rows(visual, "annotation_checkpoints"):
+        if row["phase"] != "heldout":
+            continue
+        schedule[row["model_name"]].add(row["run_number"])
+        if (row["discussion_id"], row["reply_id"]) in keys:
+            checkpoints[row["extraction_id"]] = row
     successful = {key for key, row in checkpoints.items() if row["status"] == "success"}
     nodes, edges, evidence = (defaultdict(list) for _ in range(3))
     for table, destination in [
@@ -193,8 +201,36 @@ def load_annotations(heldout, visual, discussions, replies, keys):
             ], "features": features})
     if resolved != successful:
         raise ValueError("Successful checkpoints are missing archived validation reports.")
-    for key in checkpoints.keys() - successful:
+    for key in sorted(checkpoints.keys() - successful):
         record(key, {})
+    return {annotator: sorted(numbers) for annotator, numbers in schedule.items()}
+
+
+def validate_feature_provenance(pairs, replies):
+    """Check the exported observation IDs and encode them as reply-specific run numbers."""
+    for pair in pairs:
+        for side in ("a", "b"):
+            reply = replies[pair["discussion"]][pair[side]]
+            by_id = {run["id"]: run for run in reply["runs"]}
+            for feature, sides in pair["argument"].items():
+                aggregate = sides[side]
+                base = feature.removesuffix("_per_100_words")
+                runs = [by_id[key] for key in aggregate["runs"]]
+                scores = [run.get("features", {}).get(base, {}) for run in runs]
+                if (len(runs) != aggregate["count"] or len({run["id"] for run in runs}) != len(runs)
+                        or any(run["annotator"] != "gemini" or run["status"] != "success" for run in runs)
+                        or any(score.get("status") != "valid" or score.get("value") is None for score in scores)):
+                    raise ValueError(f"Invalid feature provenance for {pair['id']} / {side} / {feature}.")
+                mean = math.fsum(score["value"] for score in scores) / len(scores) if scores else None
+                if mean is not None and feature != base:
+                    mean = mean / reply["linguistic"]["word_count"] * 100
+                exported = aggregate["value"]
+                matches = exported is None if mean is None else (
+                    exported is not None and math.isclose(exported, mean, rel_tol=0, abs_tol=TOLERANCE)
+                )
+                if not matches:
+                    raise ValueError(f"Feature observations do not reproduce {pair['id']} / {side} / {feature}.")
+                aggregate["runs"] = sorted(run["number"] for run in runs)
 
 
 def demo_pair(pairs, replies):
@@ -242,9 +278,10 @@ def build(heldout, output):
             raise ValueError(f"The prepared input fingerprint differs for {filename}.")
     pairs, residual = load_predictions(visual)
     discussions, replies, keys = load_sources(heldout, pairs)
-    load_annotations(heldout, visual, discussions, replies, keys)
+    schedule = load_annotations(heldout, visual, discussions, replies, keys)
+    validate_feature_provenance(pairs, replies)
     data = {"pairs": pairs, "posts": discussions, "replies": replies, "featureGroups": manifest["features"],
-            "tolerance": TOLERANCE, "demo": demo_pair(pairs, replies)}
+            "annotationSchedule": schedule, "tolerance": TOLERANCE, "demo": demo_pair(pairs, replies)}
     packed = base64.b64encode(gzip.compress(json.dumps(
         data, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
     ).encode(), mtime=0)).decode()

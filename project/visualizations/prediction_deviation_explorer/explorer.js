@@ -8,6 +8,7 @@ const transitions = {
 };
 const regimes = { short_short: "Short–Short", mixed: "Mixed", long_long: "Long–Long" };
 const annotators = { gemini: "Gemini", gpt: "GPT" };
+const availabilityFilters = { full: "Fully successful", shared: "Shared successful run", partial: "Partially available" };
 const relationshipColors = {
   supports: "#16a34a",
   attacks: "#dc2626",
@@ -22,6 +23,7 @@ const relationshipDescriptions = {
   qualifies: "Introduces conditions or limitations",
   references: "Refers to another component",
 };
+const replyModels = { h2: "H2", h10: "H10" };
 const readable = {
   word_count: "Word count", mean_content_word_zipf: "Mean content word frequency (Zipf)",
   log1p_reply_delay_minutes: "Log reply delay (minutes)", op_cosine: "Cosine similarity to OP",
@@ -44,6 +46,20 @@ const logit = p => Math.log(p) - Math.log1p(-p);
 const delta = pair => pair.p10 - pair.p2;
 const overlaps = (left, right) => left[0] < right[1] && right[0] < left[1];
 const statusText = status => status.replaceAll("_", " ");
+const succeeded = run => run?.status === "success";
+const successfulReplies = slot => [slot?.a, slot?.b].filter(succeeded).length;
+const annotationStatus = run => run?.status === "api_failed" ? "API failed" : run ? featureLabel(run.status) : "No checkpoint";
+
+function replyJitter(key) {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+  return (hash >>> 0) / 0x100000000 * 2 - 1;
+}
+
+function replyPrediction(probability, outcome) {
+  const predicted = probability > 0.5 ? 1 : probability < 0.5 ? 0 : null;
+  return { probability, predicted, error: probability - outcome, correct: predicted == null ? null : predicted === outcome };
+}
 
 function featureLabel(feature) {
   if (readable[feature]) return readable[feature];
@@ -127,21 +143,49 @@ async function readData() {
 }
 
 function start(data) {
-  const { pairs, posts, replies, featureGroups } = data;
+  const { pairs, posts, replies, featureGroups, annotationSchedule } = data;
   const pairIndex = new Map(pairs.map(pair => [pair.id, pair]));
   const state = {
     category: "corrected", pair: data.demo.pair, feature: data.demo.feature, annotator: "gemini",
-    run: 1, length: "", discussion: "", axis: "change", hideNearZero: false,
+    run: null, length: "", availability: "", discussion: "", axis: "change", hideNearZero: false,
     mode: data.demo.feature ? "feature" : "components", selection: null, relationship: "",
+    replySide: "", replyModel: "compare", replyAxis: "probability", minimumError: 0, errorModel: "either",
   };
   const title = discussion => posts[discussion].split("\n", 1)[0];
   const reply = (pair, side) => replies[pair.discussion][pair[side]];
+  const runSlots = new Map(pairs.map(pair => [pair.id, Object.fromEntries(Object.keys(annotators).map(annotator => [
+    annotator, annotationSchedule[annotator].map(number => ({
+      annotator, number,
+      a: reply(pair, "a").runs.find(run => run.annotator === annotator && run.number === number),
+      b: reply(pair, "b").runs.find(run => run.annotator === annotator && run.number === number),
+    })),
+  ]))]));
+  const observationsByPair = new Map(pairs.map(pair => [pair.id, ["a", "b"].map(side => {
+    const isA = side === "a";
+    const replyId = pair[side];
+    const occurrenceId = `${pair.id}/${side}`;
+    const outcome = Number(pair.aWins === isA);
+    const source = reply(pair, side);
+    const annotationAvailability = Object.fromEntries(Object.entries(runSlots.get(pair.id)).map(([name, slots]) => [
+      name, { successful: slots.filter(slot => succeeded(slot[side])).length, scheduled: slots.length },
+    ]));
+    return {
+      occurrenceId, pairId: pair.id, replyId, side, outcome, postTitle: title(pair.discussion),
+      replyKey: JSON.stringify([pair.discussion, replyId]), category: pair.category, words: source.linguistic.word_count,
+      annotationAvailability, jitter: replyJitter(occurrenceId),
+      h2: replyPrediction(isA ? pair.p2A : 1 - pair.p2A, outcome),
+      h10: replyPrediction(isA ? pair.p10A : 1 - pair.p10A, outcome),
+    };
+  })]));
+  const occurrencesByReply = d3.rollup([...observationsByPair.values()].flat(), rows => rows.length, row => row.replyKey);
   const winner = pair => pair.aWins ? "A" : "B";
   const pairNumber = pair => pair.id.split("#").at(-1);
   const casesByNumber = (left, right) => Number(pairNumber(left)) - Number(pairNumber(right));
   const maxChange = Math.ceil(d3.max(pairs, pair => Math.abs(delta(pair))) * 10) / 10;
 
   let visible = [];
+  let visibleReplies = [];
+  let scatterHover = null;
   let display;
   const expandedContributions = new Set();
 
@@ -155,9 +199,13 @@ function start(data) {
   }
   $("all-transitions").onclick = () => setFilter("category", "");
   options($("length"), [["", "All lengths"], ...Object.entries(regimes)], state.length);
+  options($("availability"), [["", "All statuses"], ...Object.entries(annotators).flatMap(([annotator, label]) =>
+    Object.entries(availabilityFilters).map(([filter, description]) => [`${annotator}:${filter}`, `${label} · ${description}`]))], state.availability);
   options($("discussion"), [["", "All discussions"], ...Object.keys(posts)
     .sort((a, b) => title(a).localeCompare(title(b))).map(id => [id, `${title(id)} · ${id}`])], state.discussion);
   options($("annotator"), Object.entries(annotators), state.annotator);
+  options($("reply-error-min"), [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+    .map(value => [value, value ? `${Math.round(100 * value)} pp` : "Any error"]), state.minimumError);
   options($("feature"), [["", "Choose a feature"], ...[...featureGroups.all].sort()
     .map(feature => [feature, featureLabel(feature)])], state.feature);
   const relationshipButtons = d3.select("#relationship-filters").selectAll("button")
@@ -178,9 +226,18 @@ function start(data) {
   relationshipButtons.append("span").text(type => type ? featureLabel(type) : "All types");
 
   $("length").onchange = event => setFilter("length", event.target.value);
+  $("availability").onchange = event => setFilter("availability", event.target.value);
   $("discussion").onchange = event => setFilter("discussion", event.target.value);
   $("axis").onchange = event => { state.axis = event.target.value; renderScatter(); };
   $("case").onchange = event => selectPair(event.target.value);
+  $("reply-model").onchange = event => { state.replyModel = event.target.value; renderReplyScatter(); };
+  $("reply-axis").onchange = event => { state.replyAxis = event.target.value; renderReplyScatter(); };
+  $("reply-error-min").onchange = event => setFilter("minimumError", Number(event.target.value));
+  $("reply-error-model").onchange = event => setFilter("errorModel", event.target.value);
+  $("reply-case").onchange = event => {
+    const selected = visibleReplies.find(observation => observation.occurrenceId === event.target.value);
+    if (selected) selectPair(selected.pairId, selected.side);
+  };
   $("near-zero-threshold").textContent = `(|Δ| < ${nearZeroThreshold.toFixed(4)} log-odds)`;
   $("hide-near-zero").onchange = event => {
     state.hideNearZero = event.target.checked;
@@ -194,6 +251,7 @@ function start(data) {
   };
   $("annotator").onchange = event => {
     state.annotator = event.target.value;
+    state.run = null;
     state.selection = null;
     renderAnatomy();
   };
@@ -208,16 +266,37 @@ function start(data) {
     updateCases();
   }
 
+  function matchesAvailability(pair, annotator, filter) {
+    if (!filter) return true;
+    const slots = runSlots.get(pair.id)[annotator];
+    if (filter === "full") return slots.every(slot => successfulReplies(slot) === 2);
+    if (filter === "shared") return slots.some(slot => successfulReplies(slot) === 2);
+    return slots.some(slot => successfulReplies(slot) > 0) && slots.some(slot => successfulReplies(slot) < 2);
+  }
+
+  function pairAbsoluteError(pair) {
+    // For complementary win probabilities and outcomes, both replies have the same absolute error.
+    if (state.errorModel === "h2") return 1 - pair.p2;
+    if (state.errorModel === "h10") return 1 - pair.p10;
+    return 1 - Math.min(pair.p2, pair.p10);
+  }
+
   function updateCases() {
     for (const button of $("matrix").querySelectorAll("button")) {
       button.setAttribute("aria-pressed", button.dataset.category === state.category);
     }
     $("all-transitions").setAttribute("aria-pressed", !state.category);
+    const [availabilityAnnotator, availabilityFilter] = state.availability.split(":");
     visible = pairs.filter(pair => (!state.category || pair.category === state.category) &&
-      (!state.length || pair.regime === state.length) && (!state.discussion || pair.discussion === state.discussion))
+      (!state.length || pair.regime === state.length) && (!state.discussion || pair.discussion === state.discussion) &&
+      matchesAvailability(pair, availabilityAnnotator, availabilityFilter) && pairAbsoluteError(pair) >= state.minimumError)
       .sort(casesByNumber);
+    visibleReplies = visible.flatMap(pair => observationsByPair.get(pair.id));
+    scatterHover = null;
     if (!visible.some(pair => pair.id === state.pair)) {
       state.pair = visible.find(pair => pair.id === data.demo.pair)?.id ?? visible[0]?.id ?? "";
+      state.replySide = "";
+      state.run = null;
       state.selection = null;
     }
     $("visible-count").textContent = `${visible.length} of ${pairs.length} pairs`;
@@ -225,30 +304,60 @@ function start(data) {
       ? visible.map(pair => [pair.id, `#${pairNumber(pair)} · ${title(pair.discussion)}`])
       : [["", "No matching pairs"]], state.pair);
     $("case").disabled = !visible.length;
+    const unique = new Set(visibleReplies.map(row => row.replyKey)).size;
+    $("reply-count").textContent = `${visibleReplies.length} of ${pairs.length * 2} reply occurrences · ${unique} of ${occurrencesByReply.size} unique replies`;
+    options($("reply-case"), [["", visibleReplies.length ? "Choose a reply occurrence" : "No matching replies"], ...visibleReplies.map(row => [
+      row.occurrenceId, `Pair #${pairNumber(pairIndex.get(row.pairId))} · Reply ${row.side.toUpperCase()} · ${row.replyId} · ${row.postTitle}`,
+    ])], selectedOccurrence());
+    $("reply-case").disabled = !visibleReplies.length;
     renderScatter();
+    renderReplyScatter();
     renderAnatomy();
     renderDecomposition();
   }
 
-  function selectPair(id) {
+  function selectedOccurrence() {
+    return state.replySide ? `${state.pair}/${state.replySide}` : "";
+  }
+
+  function selectPair(id, side = "") {
+    if (id !== state.pair) state.run = null;
     state.pair = id;
+    state.replySide = side;
     state.selection = null;
+    scatterHover = null;
     $("case").value = id;
+    $("reply-case").value = selectedOccurrence();
     $("scatter-tip").hidden = true;
+    $("reply-tip").hidden = true;
     updatePoints();
+    updateReplyPoints();
     renderAnatomy();
     renderDecomposition();
+    if (side) {
+      const source = display.panels[side];
+      source.focus({ preventScroll: true });
+      source.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  function highlightScatter(pairId, side = "") {
+    if (scatterHover?.pairId === pairId && scatterHover?.side === side) return;
+    scatterHover = pairId ? { pairId, side } : null;
+    updatePoints();
+    updateReplyPoints();
   }
 
   function updatePoints() {
     const dots = d3.select("#scatter").selectAll(".case-dot");
-    dots.attr("r", pair => pair.id === state.pair ? 6 : visible.length > 150 ? 2.8 : 4)
-      .attr("fill-opacity", pair => pair.id === state.pair ? 1 : visible.length > 150 ? 0.56 : 0.8)
-      .attr("stroke", pair => pair.id === state.pair ? "#101c26" : null)
-      .attr("stroke-width", pair => pair.id === state.pair ? 1.8 : null)
+    const emphasized = pair => pair.id === state.pair || pair.id === scatterHover?.pairId;
+    dots.attr("r", pair => emphasized(pair) ? 6 : visible.length > 150 ? 2.8 : 4)
+      .attr("fill-opacity", pair => emphasized(pair) ? 1 : visible.length > 150 ? 0.56 : 0.8)
+      .attr("stroke", pair => emphasized(pair) ? "#101c26" : null)
+      .attr("stroke-width", pair => emphasized(pair) ? 1.8 : null)
       .attr("aria-pressed", pair => String(pair.id === state.pair))
       .attr("tabindex", pair => pair.id === state.pair ? 0 : -1);
-    dots.filter(pair => pair.id === state.pair).raise();
+    dots.filter(function (pair) { return emphasized(pair) && this !== document.activeElement; }).raise();
   }
 
   function showTip(event, pair) {
@@ -259,10 +368,15 @@ function start(data) {
     element(tip, "b", "", title(pair.discussion));
     const details = [
       pair.id, `Actual Δ · A ${Number(pair.aWins)}, B ${Number(!pair.aWins)}`,
-      `Actual-winner probability · H2 ${percent(pair.p2)}, H10 ${percent(pair.p10)}`,
+      `Actual winner’s pairwise win probability · H2 ${percent(pair.p2)}, H10 ${percent(pair.p10)}`,
       `Change · ${pp(delta(pair))}`, `A ${a} words · B ${b} words · ${regimes[pair.regime]}`,
     ];
     for (const detail of details) element(tip, "span", "", detail);
+    highlightScatter(pair.id);
+    positionTip(event, tip);
+  }
+
+  function positionTip(event, tip) {
     tip.hidden = false;
     const bounds = event.currentTarget.getBoundingClientRect();
     const x = event.type === "focus" ? bounds.right : event.clientX;
@@ -284,7 +398,7 @@ function start(data) {
     const y = d3.scaleLinear([0, 1], [height - margin.bottom, margin.top]);
     const svg = d3.select(container).append("svg").attr("class", "scatter-svg")
       .attr("viewBox", `0 0 ${width} ${height}`).attr("role", "group")
-      .attr("aria-label", "Held-out cases by actual-winner probability. Use the selected pair menu to navigate cases.");
+      .attr("aria-label", "Held-out cases by the actual winner’s pairwise win probability. Use the selected pair menu to navigate cases.");
     svg.append("g").attr("class", "grid").attr("transform", `translate(${margin.left},0)`)
       .call(d3.axisLeft(y).ticks(4).tickSize(-(width - margin.left - margin.right)).tickFormat(""));
     const line = (x1, y1, x2, y2) => svg.append("line").attr("class", "reference-line")
@@ -301,10 +415,10 @@ function start(data) {
       .call(d3.axisLeft(y).ticks(4).tickSizeOuter(0).tickFormat(d3.format(".0%")));
     svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
       .attr("x", (margin.left + width - margin.right) / 2).attr("y", height - 5)
-      .text(probability ? "H2 actual-winner probability" : "Change in actual-winner probability (H10 − H2)");
+      .text(probability ? "H2 pairwise win probability" : "Change in pairwise win probability (H10 − H2)");
     svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
       .attr("transform", `translate(13,${(y(0) + y(1)) / 2}) rotate(-90)`)
-      .text("H10 actual-winner probability");
+      .text("H10 pairwise win probability");
     if (!visible.length) {
       svg.append("text").attr("text-anchor", "middle").attr("x", (margin.left + width - margin.right) / 2)
         .attr("y", y(0.62)).text("No pairs match these filters");
@@ -317,9 +431,122 @@ function start(data) {
       .attr("cx", pair => x(probability ? pair.p2 : delta(pair))).attr("cy", pair => y(pair.p10))
       .attr("fill", pair => transitions[pair.category].color)
       .on("pointerenter pointermove focus", showTip)
-      .on("pointerleave blur", () => { $("scatter-tip").hidden = true; });
+      .on("pointerleave blur", () => { $("scatter-tip").hidden = true; highlightScatter(null); });
     activate(dots, (_, pair) => selectPair(pair.id));
     updatePoints();
+  }
+
+  function updateReplyPoints() {
+    const active = scatterHover ?? { pairId: state.pair, side: state.replySide };
+    const related = row => row.pairId === active.pairId;
+    const panel = d3.select("#reply-scatter").classed("has-hover", Boolean(scatterHover));
+    const dots = panel.selectAll(".reply-dot")
+      .classed("is-related", related)
+      .classed("is-competing", row => related(row) && Boolean(active.side) && row.side !== active.side)
+      .attr("r", row => related(row) ? 5.2 : visibleReplies.length > 260 ? 2.35 : 3.4)
+      .attr("aria-pressed", row => String(row.pairId === state.pair && row.side === state.replySide))
+      .attr("tabindex", row => row.pairId === state.pair ? 0 : -1);
+    dots.filter(function (row) { return related(row) && this !== document.activeElement; }).raise();
+  }
+
+  function showReplyTip(event, row) {
+    const tip = $("reply-tip");
+    tip.replaceChildren();
+    element(tip, "b", "", row.postTitle);
+    element(tip, "span", "", row.pairId);
+    const count = occurrencesByReply.get(row.replyKey);
+    element(tip, "span", "", `Reply ${row.side.toUpperCase()} · ${row.replyId} · ${count} ${count === 1 ? "occurrence" : "occurrences"} in cohort`);
+    element(tip, "span", "", `Actual delta ${row.outcome} · ${row.words} words · ${transitions[row.category].label}`);
+    for (const [model, name] of Object.entries(replyModels)) {
+      const { probability, predicted, error } = row[model];
+      const classification = predicted == null ? "tie" : `class ${predicted}`;
+      element(tip, "span", "", `${name} pairwise win ${percent(probability)} · ${classification} · error ${pp(error)}`);
+    }
+    const coverage = Object.entries(row.annotationAvailability)
+      .map(([name, runs]) => `${annotators[name]} ${runs.successful}/${runs.scheduled}`).join(" · ");
+    element(tip, "span", "", `Successful annotation runs · ${coverage}`);
+    highlightScatter(row.pairId, row.side);
+    positionTip(event, tip);
+  }
+
+  function renderReplyScatter() {
+    $("reply-tip").hidden = true;
+    if (scatterHover?.side) highlightScatter(null);
+    const container = $("reply-scatter");
+    if (!container.clientWidth) return;
+    const models = state.replyModel === "compare" ? Object.keys(replyModels) : [state.replyModel];
+    const errorAxis = state.replyAxis === "error";
+    $("reply-axis-note").textContent = errorAxis
+      ? "Signed error = pairwise win probability − actual delta."
+      : "Each point represents a reply within a matched pair.";
+    container.classList.toggle("single-model", models.length === 1);
+    container.classList.toggle("dense-replies", visibleReplies.length > 260);
+    container.replaceChildren();
+    for (const model of models) drawReplyPlot(container, model, errorAxis);
+    updateReplyPoints();
+  }
+
+  function drawReplyPlot(container, model, errorAxis) {
+    const chart = element(container, "div", "reply-chart");
+    chart.dataset.model = model;
+    element(chart, "h3", "", replyModels[model]);
+    const frame = element(chart, "div", "reply-frame");
+    const { clientWidth: width, clientHeight: height } = frame;
+    const plot = { left: 64, right: width - 13, top: 10, bottom: height - 39 };
+    const x = d3.scaleBand([0, 1], [plot.left, plot.right]);
+    const y = d3.scaleLinear(errorAxis ? [-1, 1] : [0, 1], [plot.bottom, plot.top]);
+    const center = outcome => x(outcome) + x.bandwidth() / 2;
+    const atProbability = (p, outcome) => y(errorAxis ? p - outcome : p);
+    const svg = d3.select(frame).append("svg").attr("class", "scatter-svg")
+      .attr("viewBox", `0 0 ${width} ${height}`).attr("role", "group")
+      .attr("aria-label", `${replyModels[model]} ${errorAxis ? "signed prediction error" : "pairwise win probability"} by actual delta outcome`);
+
+    svg.append("g").attr("class", "grid").attr("transform", `translate(${plot.left},0)`)
+      .call(d3.axisLeft(y).ticks(4).tickSize(-(plot.right - plot.left)).tickFormat(""));
+    const line = (x1, y1, x2, y2, className) => svg.append("line").attr("class", className)
+      .attr("x1", x1).attr("y1", y1).attr("x2", x2).attr("y2", y2);
+    const boundary = x(1);
+    line(boundary, plot.top, boundary, plot.bottom, "reply-divider");
+    if (errorAxis) {
+      line(plot.left, y(0), plot.right, y(0), "reply-divider");
+      for (const outcome of [0, 1]) {
+        const threshold = atProbability(0.5, outcome);
+        line(x(outcome), threshold, x(outcome) + x.bandwidth(), threshold, "reference-line reply-decision");
+      }
+    } else {
+      line(plot.left, y(0.5), plot.right, y(0.5), "reference-line reply-decision");
+    }
+
+    svg.append("g").attr("transform", `translate(0,${plot.bottom})`)
+      .call(d3.axisBottom(x).tickSizeOuter(0).tickFormat(outcome => `Δ ${outcome}`));
+    svg.append("g").attr("transform", `translate(${plot.left},0)`)
+      .call(d3.axisLeft(y).ticks(4).tickSizeOuter(0)
+        .tickFormat(errorAxis ? value => value ? `${d3.format("+.0f")(100 * value)} pp` : "0" : d3.format(".0%")));
+    svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
+      .attr("x", (plot.left + plot.right) / 2).attr("y", height - 5).text("Actual delta outcome");
+    svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
+      .attr("transform", `translate(13,${(plot.top + plot.bottom) / 2}) rotate(-90)`)
+      .text(errorAxis ? "Signed prediction error" : "Pairwise win probability");
+
+    const dots = svg.append("g").selectAll("circle").data(visibleReplies, row => row.occurrenceId).join("circle")
+      .attr("class", "reply-dot").attr("role", "button").attr("data-occurrence", row => row.occurrenceId)
+      .attr("aria-label", row => `Reply ${row.side.toUpperCase()} ${row.replyId}, ${row.postTitle}, ${replyModels[model]} pairwise win ${percent(row[model].probability)}`)
+      .attr("cx", row => center(row.outcome) + row.jitter * x.bandwidth() * 0.41)
+      .attr("cy", row => y(errorAxis ? row[model].error : row[model].probability))
+      .attr("fill", row => row[model].correct == null ? "#606b78" : row[model].correct ? "#11745d" : "#ae4639")
+      .on("pointerenter pointermove focus", showReplyTip)
+      .on("pointerleave blur", () => { $("reply-tip").hidden = true; highlightScatter(null); });
+    activate(dots, (_, row) => selectPair(row.pairId, row.side));
+
+    const regions = [[0, 0.93, "False positive"], [1, 0.93, "True positive"],
+      [0, 0.08, "True negative"], [1, 0.08, "False negative"]];
+    svg.append("g").attr("class", "reply-regions").selectAll("text").data(regions).join("text")
+      .attr("text-anchor", "middle").attr("x", ([outcome]) => center(outcome))
+      .attr("y", ([outcome, probability]) => atProbability(probability, outcome)).text(([, , label]) => label);
+    if (!visibleReplies.length) {
+      svg.append("text").attr("text-anchor", "middle").attr("x", boundary).attr("y", y(errorAxis ? 0.4 : 0.64))
+        .text("No replies match these filters");
+    }
   }
 
   function selectFeature(feature, bringEvidenceIntoView) {
@@ -329,7 +556,7 @@ function start(data) {
     renderAnatomy();
     markContributions();
     if (bringEvidenceIntoView) {
-      $("annotation-summary").scrollIntoView({ block: "nearest" });
+      $("feature-provenance").scrollIntoView({ block: "nearest" });
     }
   }
 
@@ -337,16 +564,35 @@ function start(data) {
     const activeAnnotators = state.mode === "compare"
       ? [state.annotator, ...Object.keys(annotators).filter(name => name !== state.annotator)]
       : [state.annotator];
-    const runs = ["a", "b"].flatMap(side => reply(pair, side).runs);
-    const numbers = [...new Set(runs.filter(run => activeAnnotators.includes(run.annotator))
-      .map(run => run.number))].sort((a, b) => a - b);
-    if (!numbers.includes(state.run)) state.run = numbers[0] ?? state.run;
-    options($("run"), numbers.map(number => [number, `Run ${number}`]), state.run);
-    $("run").disabled = !numbers.length;
-    return ["a", "b"].flatMap(side => activeAnnotators.map(annotator => ({
-      side, annotator, number: state.run,
-      run: reply(pair, side).runs.find(run => run.annotator === annotator && run.number === state.run),
-    })));
+    const byAnnotator = runSlots.get(pair.id);
+    const preferred = activeAnnotators.flatMap(name => byAnnotator[name]);
+    const byNumber = d3.group(preferred, slot => slot.number);
+    const numbers = [...byNumber.keys()].sort((a, b) => a - b);
+    const usable = numbers.filter(number => byNumber.get(number).some(slot => successfulReplies(slot) > 0));
+    if (!usable.includes(state.run)) {
+      state.run = preferred.find(slot => successfulReplies(slot) === 2)?.number ??
+        preferred.find(slot => successfulReplies(slot) === 1)?.number ?? null;
+    }
+    const menu = $("run");
+    const entries = numbers.map(number => {
+      const label = byNumber.get(number).map(slot => {
+        const status = successfulReplies(slot) === 2 ? "both replies" : succeeded(slot.a) ? "A only"
+          : succeeded(slot.b) ? "B only" : "unavailable";
+        return activeAnnotators.length === 1 ? status : `${annotators[slot.annotator]} ${status}`;
+      }).join(" / ");
+      const option = new Option(`Run ${number} · ${label}`, number);
+      option.disabled = !usable.includes(number);
+      return option;
+    });
+    if (!usable.length) entries.unshift(new Option("No successful run", ""));
+    menu.replaceChildren(...entries);
+    menu.value = state.run ?? "";
+    menu.disabled = !usable.length;
+
+    return ["a", "b"].flatMap(side => activeAnnotators.map(annotator => {
+      const slot = byAnnotator[annotator].find(item => item.number === state.run);
+      return { side, annotator, number: state.run, scheduled: Boolean(slot), run: slot?.[side] };
+    }));
   }
 
   function collectAnnotations(views) {
@@ -390,8 +636,13 @@ function start(data) {
       return;
     }
 
-    $("case-context").textContent = `Pair #${pairNumber(pair)} · ${pair.discussion} · ${regimes[pair.regime]} · Actual winner: Reply ${winner(pair)}`;
+    $("case-context").textContent = `Pair #${pairNumber(pair)} · ${pair.discussion} · ${regimes[pair.regime]} · Actual winner: Reply ${winner(pair)}` +
+      (state.replySide ? ` · Focused reply ${state.replySide.toUpperCase()} (${pair[state.replySide]})` : "");
+    $("annotator").value = state.annotator;
     const views = runViews(pair);
+    const slots = Object.values(runSlots.get(pair.id)).flat();
+    renderRunAvailability(slots);
+    renderFeatureProvenance(pair, slots);
     display = {
       ...collectAnnotations(views), views, panels: {}, edgePreview: null,
       texts: { op: posts[pair.discussion], a: reply(pair, "a").text, b: reply(pair, "b").text },
@@ -405,15 +656,11 @@ function start(data) {
       summary.textContent = "Original text";
     } else if (selectedFeature) {
       const label = featureLabel(state.feature);
-      const spans = Object.values(display.annotations).flat().filter(item => item.features.includes(state.feature));
-      const unplaced = views.reduce((total, { run }) => {
-        const feature = run?.features?.[state.feature];
-        return total + (feature?.text.filter(item => !item.span).length ?? 0) +
-          (feature?.nodes.filter(id => !run.nodes[id]?.span).length ?? 0);
-      }, 0);
-      const missing = views.filter(({ run }) =>
-        run?.features?.[state.feature]?.value == null).length;
-      summary.textContent = `${label} · ${spans.length ? `${spans.length} source link${spans.length === 1 ? "" : "s"}` : "No located evidence"}` +
+      const evidence = views.map(({ run }) => featureEvidence(run, state.feature));
+      const placed = d3.sum(evidence, item => item.placed);
+      const unplaced = d3.sum(evidence, item => item.unplaced);
+      const missing = evidence.filter(item => item.observation?.value == null).length;
+      summary.textContent = `${label} · ${placed ? `${placed} source link${placed === 1 ? "" : "s"}` : "No located evidence"}` +
         (unplaced ? ` · ${unplaced} without a unique offset` : "") +
         (missing ? ` · Missing score in ${missing} of ${views.length} run slots` : "");
     } else if (state.mode === "feature") {
@@ -432,7 +679,7 @@ function start(data) {
     const documents = $("documents");
     documents.replaceChildren();
     for (const source of ["op", "a", "b"]) {
-      const column = element(documents, "article", "document");
+      const column = element(documents, "article", source === state.replySide ? "document focused-reply" : "document");
       const head = element(column, "header", "document-head");
       const heading = source === "op" ? "Original post" : `Reply ${source.toUpperCase()}`;
       element(head, "h3", "", heading);
@@ -619,12 +866,13 @@ function start(data) {
   }
 
   function drawGraph(column, view) {
-    const { side, annotator, number, run } = view;
+    const { side, annotator, number, scheduled, run } = view;
     const card = element(column, "div", "graph-card");
-    element(card, "p", "graph-label", `${annotators[annotator]} · Run ${number} · Argument graph`);
+    const runLabel = number == null ? "No successful run" : `Run ${number}`;
+    element(card, "p", "graph-label", `${annotators[annotator]} · ${runLabel} · Argument graph`);
     if (run?.status !== "success" || !Object.keys(run.nodes).length) {
-      const reason = run?.status === "success" ? "No components extracted"
-        : run ? `Missing annotation · ${statusText(run.status)}` : "Missing annotation · no checkpoint";
+      const reason = succeeded(run) ? "No components extracted" : number == null ? "Missing annotation"
+        : `Missing annotation · ${scheduled ? annotationStatus(run) : "Run not scheduled"}`;
       element(card, "p", "empty", reason);
       return;
     }
@@ -704,6 +952,103 @@ function start(data) {
     return element(table, "tbody");
   }
 
+  function runButton(parent, slot, panel, fromFeature = false) {
+    const { annotator, number } = slot;
+    const key = `${annotator}-${number}`;
+    const button = element(parent, "button", "run-link", `${annotators[annotator]} run ${number}`);
+    button.type = "button";
+    button.dataset.run = key;
+    button.disabled = !successfulReplies(slot);
+    button.setAttribute("aria-pressed", state.annotator === annotator && state.run === number);
+    button.onclick = () => {
+      state.annotator = annotator;
+      state.run = number;
+      state.selection = null;
+      if (fromFeature && state.mode !== "compare") state.mode = "feature";
+      renderAnatomy();
+      panel.querySelector(`[data-run="${key}"]`)?.focus({ preventScroll: true });
+      if (fromFeature) $("annotation-summary").scrollIntoView({ block: "nearest" });
+    };
+  }
+
+  function renderRunAvailability(slots) {
+    const panel = $("run-availability");
+    panel.replaceChildren();
+    const table = element(panel, "table", "score-table run-availability");
+    element(table, "caption", "", "Run availability");
+    const header = element(element(table, "thead"), "tr");
+    element(header, "th", "", "Reply").scope = "col";
+    for (const slot of slots) {
+      const head = element(header, "th");
+      head.scope = "col";
+      runButton(head, slot, panel);
+    }
+    const body = element(table, "tbody");
+    for (const side of ["a", "b"]) {
+      const row = element(body, "tr");
+      element(row, "th", "", side.toUpperCase()).scope = "row";
+      for (const slot of slots) {
+        const run = slot[side];
+        const cell = element(row, "td", succeeded(run) ? "run-success" : "run-missing", annotationStatus(run));
+        cell.dataset.status = run?.status ?? "missing";
+      }
+    }
+  }
+
+  function featureEvidence(run, feature) {
+    const observation = run?.features?.[feature];
+    if (!observation) return { observation, placed: 0, unplaced: 0 };
+    const locations = [...observation.text.map(item => item.span), ...observation.nodes.map(id => run.nodes[id]?.span)];
+    const placed = locations.filter(Boolean).length;
+    return { observation, placed, unplaced: locations.length - placed };
+  }
+
+  function renderFeatureProvenance(pair, slots) {
+    const panel = $("feature-provenance");
+    panel.replaceChildren();
+    const feature = state.feature;
+    const aggregate = pair.argument[feature];
+    panel.hidden = !aggregate;
+    if (!aggregate) return;
+
+    const heading = element(panel, "h3", "", `${featureLabel(feature)} · H10 feature provenance`);
+    heading.id = "feature-provenance-heading";
+    panel.setAttribute("aria-labelledby", heading.id);
+    const summary = element(panel, "p", "provenance-summary muted");
+    for (const side of ["a", "b"]) {
+      const { value, count } = aggregate[side];
+      element(summary, "span", "", `Reply ${side.toUpperCase()} mean ${score(value)} · ${count}/${annotationSchedule.gemini.length} valid Gemini observations`);
+    }
+    if (aggregate.a.value != null && aggregate.b.value != null) {
+      element(summary, "span", "", `A − B ${score(aggregate.a.value - aggregate.b.value)}`);
+    }
+
+    const body = makeTable(panel, "Individual run scores and evidence", ["Extraction run", "Reply A", "Reply B"]);
+    body.closest("table").classList.add("provenance-table");
+    for (const slot of slots) {
+      const row = element(body, "tr");
+      const head = element(row, "th");
+      head.scope = "row";
+      runButton(head, slot, panel, true);
+      for (const side of ["a", "b"]) {
+        const run = slot[side];
+        const { observation, placed, unplaced } = featureEvidence(run, feature);
+        const included = slot.annotator === "gemini" && aggregate[side].runs.includes(slot.number);
+        const value = observation?.value;
+        const cell = element(row, "td", "", score(value));
+        cell.dataset.inH10 = String(included);
+        if (value == null) {
+          const reason = observation ? featureLabel(observation.status) : succeeded(run) ? "No feature score" : annotationStatus(run);
+          element(cell, "small", "", reason);
+          continue;
+        }
+        element(cell, "small", "", `${value === 0 ? "Valid zero · " : ""}${included ? "Used in H10 mean" : "Comparison score"}`);
+        const links = placed ? `${placed} source link${placed === 1 ? "" : "s"}` : "No located evidence";
+        element(cell, "small", "", links + (unplaced ? ` · ${unplaced} without a unique offset` : ""));
+      }
+    }
+  }
+
   function renderScores(pair, views) {
     const container = $("scores");
     container.replaceChildren();
@@ -716,7 +1061,7 @@ function start(data) {
       element(row, "td", "", score(a[feature]));
       element(row, "td", "", score(b[feature]));
     }
-    const labels = views.map(view => `${view.side.toUpperCase()} · ${annotators[view.annotator]} ${view.number}`);
+    const labels = views.map(view => `${view.side.toUpperCase()} · ${annotators[view.annotator]}${view.number == null ? "" : ` ${view.number}`}`);
     const argumentative = makeTable(container, "Argumentative features · H10 means use valid Gemini runs",
       ["Feature", "A · H10 mean", "B · H10 mean", ...labels]);
     for (const feature of [...featureGroups.all].sort()) {
@@ -731,10 +1076,10 @@ function start(data) {
         selectFeature(feature, true);
         $("scores").querySelector(`[data-feature="${feature}"]`)?.focus({ preventScroll: true });
       };
-      const [meanA, meanB, runsA, runsB] = pair.argument[feature];
-      for (const [value, runs] of [[meanA, runsA], [meanB, runsB]]) {
+      for (const side of ["a", "b"]) {
+        const { value, count } = pair.argument[feature][side];
         const cell = element(row, "td", "", score(value));
-        if (runs != null) element(cell, "small", "", `${runs} valid run${runs === 1 ? "" : "s"}`);
+        element(cell, "small", "", `${count} valid run${count === 1 ? "" : "s"}`);
       }
       for (const { run } of views) {
         const annotation = run?.features?.[feature];
@@ -772,6 +1117,7 @@ function start(data) {
       element(prediction, "p", "empty", "Select a matching pair to compare its predictions.");
       return;
     }
+    element(prediction, "p", "muted prediction-orientation", "Pairwise win probability for the actual winner");
     const metrics = element(prediction, "div", "prediction-metrics");
     const change = logit(pair.p10) - logit(pair.p2);
     for (const [label, value, detail] of [
@@ -849,8 +1195,12 @@ function start(data) {
   $("load-status").hidden = true;
   $("workspace").hidden = false;
   updateCases();
-  const resize = new ResizeObserver(renderScatter);
+  const resize = new ResizeObserver(() => {
+    renderScatter();
+    renderReplyScatter();
+  });
   resize.observe($("scatter"));
+  resize.observe($("reply-scatter"));
 }
 
 readData().then(start).catch(error => {

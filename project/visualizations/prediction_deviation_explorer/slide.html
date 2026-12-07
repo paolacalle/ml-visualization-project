@@ -43,18 +43,52 @@
         <div class="controls scatter-controls">
           <label>Horizontal axis
             <select id="axis">
-              <option value="change">Probability change (H10 − H2)</option>
-              <option value="probability">H2 winner probability</option>
+              <option value="change">Pairwise probability change (H10 − H2)</option>
+              <option value="probability">H2 pairwise win probability</option>
             </select>
           </label>
           <label>Length regime <select id="length"></select></label>
+          <label>Annotation availability <select id="availability" title="Fully successful means all scheduled runs succeeded for both replies. Shared means at least one run succeeded for both. Partial means some scheduled runs succeeded and some are missing."></select></label>
           <label class="discussion-control">Discussion <select id="discussion"></select></label>
         </div>
+        <p class="muted scatter-note">Pairwise win probabilities are shown for the actual winner.</p>
         <div id="scatter"></div>
         <div id="scatter-tip" class="tooltip" role="tooltip" hidden></div>
         <div class="case-control"><label for="case">Selected pair</label><select id="case"></select></div>
       </section>
     </div>
+
+    <section class="panel reply-panel" aria-labelledby="reply-scatter-heading">
+      <div class="panel-head">
+        <h2 id="reply-scatter-heading">Reply scatter</h2>
+        <span class="muted metric-count" id="reply-count" role="status"></span>
+      </div>
+      <div class="controls">
+        <label>Models <select id="reply-model">
+          <option value="compare">H2 and H10 side by side</option>
+          <option value="h2">H2</option>
+          <option value="h10">H10</option>
+        </select></label>
+        <label>Vertical axis <select id="reply-axis">
+          <option value="probability">Pairwise win probability</option>
+          <option value="error">Signed prediction error</option>
+        </select></label>
+        <label>Minimum absolute error <select id="reply-error-min"></select></label>
+        <label>Error model <select id="reply-error-model">
+          <option value="either">Either model</option>
+          <option value="h2">H2</option>
+          <option value="h10">H10</option>
+        </select></label>
+      </div>
+      <div class="reply-key muted">
+        <span class="reply-correct">Correct</span><span class="reply-incorrect">Incorrect</span>
+        <span class="reply-threshold">50% pairwise win threshold</span>
+        <span id="reply-axis-note">Each point represents a reply within a matched pair.</span>
+      </div>
+      <div id="reply-scatter" class="reply-plots"></div>
+      <div id="reply-tip" class="tooltip reply-tooltip" role="tooltip" hidden></div>
+      <div class="case-control"><label for="reply-case">Selected reply occurrence</label><select id="reply-case"></select></div>
+    </section>
 
     <div class="analysis">
       <section class="panel anatomy" aria-labelledby="anatomy-heading">
@@ -72,6 +106,8 @@
           <label class="feature-control">Argumentative feature <select id="feature"></select></label>
         </div>
         <div id="anatomy-content">
+          <div id="run-availability" class="table-scroll"></div>
+          <div id="feature-provenance" class="table-scroll" hidden></div>
           <p class="annotation-summary" id="annotation-summary" role="status"></p>
           <div class="relationship-legend" aria-labelledby="relationship-heading">
             <h3 id="relationship-heading">Argument relationships</h3>
