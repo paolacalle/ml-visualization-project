@@ -1,0 +1,844 @@
+<title>What Wins a Delta</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+/* Layout: one reading column (~64ch) for the argument; figures break out wider beside it.
+   Colors follow the project palette in eda/viz.py: blue = favors winners, orange = favors losers. */
+:root {
+  --bg: #fcfcfb;
+  --panel: #f3f3ef;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #6f6e69;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --win: #2a78d6;
+  --lose: #eb6834;
+  --flag: #6250d6;
+  --plain: #b4b3aa;
+  --flat: #a3a29a;
+  --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  --font-data: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1a19; --panel: #222221; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #9c9b93;
+    --grid: #30302e; --axis: #4b4b47; --win: #3987e5; --lose: #d95926; --flag: #9085e9;
+    --plain: #5f5e59; --flat: #77766f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1a1a19; --panel: #222221; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #9c9b93;
+  --grid: #30302e; --axis: #4b4b47; --win: #3987e5; --lose: #d95926; --flag: #9085e9;
+  --plain: #5f5e59; --flat: #77766f; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 18px; line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+.page {
+  max-width: 980px; margin: 0 auto;
+  padding-block: 56px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 64px;
+}
+.prose { max-width: 64ch; display: grid; gap: 16px; }
+.prose p { margin: 0; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: clamp(44px, 9vw, 84px); line-height: 0.98; font-weight: 750; letter-spacing: -0.035em; }
+h1 .delta { color: var(--win); font-weight: 500; }
+h2 { font-size: clamp(28px, 4.5vw, 38px); line-height: 1.1; font-weight: 700; }
+h3 { font-size: 20px; line-height: 1.25; font-weight: 650; }
+.eyebrow {
+  font-family: var(--font-data); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted);
+}
+.lede { font-size: clamp(19px, 2.4vw, 22px); line-height: 1.5; color: var(--ink); }
+.botline {
+  font-family: var(--font-data); font-size: 13px; color: var(--ink-2);
+  border-left: 2px solid var(--win); padding: 2px 0 2px 12px;
+}
+header.hero { display: grid; gap: 22px; max-width: 760px; }
+section.part { display: grid; gap: 36px; }
+.part-head { display: grid; gap: 12px; }
+
+figure { margin: 0; display: grid; gap: 14px; min-width: 0; }
+.fig-head { display: grid; gap: 4px; max-width: 70ch; }
+.fig-sub { font-size: 15px; line-height: 1.5; color: var(--ink-2); margin: 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+.seg {
+  display: inline-flex; border: 1px solid var(--axis); border-radius: 999px; padding: 3px; gap: 2px;
+  background: var(--bg);
+}
+.seg button {
+  font: 600 14px/1 var(--font-display); color: var(--ink-2); background: transparent;
+  border: 0; border-radius: 999px; padding: 9px 14px; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button:focus-visible, .btn:focus-visible, .row:focus-visible, summary:focus-visible, .hit:focus-visible {
+  outline: 2px solid var(--win); outline-offset: 2px;
+}
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font: 13px/1.3 var(--font-display); color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.key.dot { border-radius: 50%; }
+.takeaway {
+  font-family: var(--font-display); font-size: 17px; line-height: 1.45; font-weight: 500;
+  max-width: 62ch; margin: 0; min-height: 3em;
+}
+.takeaway strong { font-weight: 700; }
+.note { font-size: 14px; line-height: 1.5; color: var(--muted); margin: 0; max-width: 70ch; }
+.chart { position: relative; min-width: 0; }
+svg { display: block; overflow: visible; }
+svg text { font-family: var(--font-data); fill: var(--ink-2); font-size: 11px; }
+svg .tick-line { stroke: var(--grid); stroke-width: 1; }
+svg .baseline { stroke: var(--axis); stroke-width: 1; }
+svg .grid .tick line { stroke: var(--grid); }
+svg .grid .tick:first-of-type line { stroke: var(--axis); }
+svg .x-axis .tick line { stroke: var(--axis); }
+svg .y-title { fill: var(--muted); }
+svg .ref { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 3; }
+svg .value { fill: var(--ink); font-weight: 600; }
+svg .cat { font-family: var(--font-display); font-size: 13px; fill: var(--ink); font-weight: 600; }
+svg .sub { fill: var(--muted); }
+.bar-flag { fill: var(--flag); }
+.bar-plain { fill: var(--plain); }
+.pair-figs { display: grid; gap: 40px; }
+
+/* Dot-plot rows: HTML labels (they wrap), one SVG track per row. */
+.dotplot { display: grid; }
+.row, .axis-row {
+  display: grid; grid-template-columns: minmax(120px, 34%) minmax(0, 1fr) 64px; align-items: center;
+  column-gap: 12px;
+}
+.row { min-height: 40px; border-radius: 6px; cursor: default; }
+.row:hover { background: var(--panel); }
+.row.ref-row { border-bottom: 1px solid var(--grid); margin-bottom: 6px; padding-bottom: 4px; }
+.lbl { min-width: 0; padding: 4px 0 4px 6px; display: grid; gap: 1px; }
+.lbl b { font: 600 14px/1.25 var(--font-display); }
+.lbl small { font: 12.5px/1.3 var(--font-body); color: var(--muted); }
+.val { font: 600 13px/1 var(--font-data); text-align: right; padding-right: 6px; font-variant-numeric: tabular-nums; }
+.val.dim { color: var(--muted); font-weight: 400; }
+.track { width: 100%; height: 40px; }
+.axis-row .track { height: 26px; }
+.ci { stroke-width: 2; stroke-linecap: round; }
+.dot { stroke: var(--bg); stroke-width: 2; }
+.ghost { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 2 2; }
+.c-up { fill: var(--win); stroke: var(--win); }
+.c-down { fill: var(--lose); stroke: var(--lose); }
+.c-flat { fill: var(--flat); stroke: var(--flat); }
+.c-flag { fill: var(--flag); stroke: var(--flag); }
+circle.dot.c-up, circle.dot.c-down, circle.dot.c-flat, circle.dot.c-flag { stroke: var(--bg); }
+.dot, .ci { transition: fill 300ms, stroke 300ms; }
+
+/* Draw-your-guess chart */
+.draw-wrap { display: grid; gap: 10px; }
+.draw-svg { touch-action: none; cursor: crosshair; }
+.draw-svg.revealed { cursor: default; touch-action: auto; }
+.guess-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 5 4; stroke-linecap: round; stroke-linejoin: round; }
+.guess-dot { fill: var(--ink); }
+.real-line { fill: none; stroke: var(--win); stroke-width: 2.5; stroke-linejoin: round; }
+.real-band { fill: var(--win); opacity: 0.16; }
+.real-dot { fill: var(--win); stroke: var(--bg); stroke-width: 2; }
+.anchor-dot { fill: var(--win); stroke: var(--bg); stroke-width: 2; }
+.draw-hint { font-family: var(--font-display); font-size: 15px; fill: var(--muted); font-weight: 500; }
+.col-hi { fill: var(--ink); opacity: 0.04; }
+.vol-bar { fill: var(--plain); }
+.crosshair { stroke: var(--ink-2); stroke-width: 1; }
+.btn {
+  font: 600 15px/1 var(--font-display); border-radius: 999px; padding: 11px 18px; cursor: pointer;
+  border: 1px solid var(--ink); background: var(--ink); color: var(--bg);
+}
+.btn.secondary { background: transparent; color: var(--ink); border-color: var(--axis); }
+.btn[hidden] { display: none; }
+.status { font: 14px/1.4 var(--font-display); color: var(--ink-2); }
+.result { display: grid; gap: 10px; max-width: 64ch; }
+.result p { margin: 0; }
+
+details { border-top: 1px solid var(--grid); padding-top: 10px; }
+summary { font: 600 14px/1.4 var(--font-display); color: var(--ink-2); cursor: pointer; }
+.table-wrap { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; font: 13px/1.4 var(--font-data); font-variant-numeric: tabular-nums; min-width: 100%; }
+th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-family: var(--font-display); font-weight: 600; color: var(--ink-2); }
+
+.tip {
+  position: fixed; z-index: 20; pointer-events: none; background: var(--bg); color: var(--ink);
+  border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; min-width: 150px; max-width: 260px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.12); font: 13px/1.35 var(--font-display);
+}
+.tip .t-title { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.tip .t-row { display: flex; gap: 8px; align-items: baseline; }
+.tip .t-key { width: 12px; height: 2px; align-self: center; flex: none; }
+.tip .t-val { font: 600 13px/1.3 var(--font-data); }
+.tip .t-lab { color: var(--ink-2); }
+
+footer.sources { display: grid; gap: 12px; border-top: 1px solid var(--grid); padding-top: 28px; max-width: 76ch; }
+footer.sources p, footer.sources li { font-size: 14px; line-height: 1.55; color: var(--ink-2); margin: 0; }
+footer.sources ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+code { font-family: var(--font-data); font-size: 0.88em; overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+  body { font-size: 17px; }
+  .page { gap: 48px; padding-block: 36px 60px; }
+  .row, .axis-row { grid-template-columns: minmax(96px, 38%) minmax(0, 1fr) 52px; column-gap: 8px; }
+  .lbl small { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .dot, .ci { transition: none; } }
+</style>
+
+<div class="page">
+  <header class="hero">
+    <div class="eyebrow">r/ChangeMyView · 2013–2015 · team findings</div>
+    <h1>What wins a delta <span class="delta">∆</span></h1>
+    <p class="lede">On r/ChangeMyView, people post an opinion and award a delta to any reply that changes their mind. Across our team's analyses, winning replies differ from losing ones in many small ways. Most of those differences shrink once you compare replies of the same length. The largest effect we found has nothing to do with wording: how soon a reply arrives.</p>
+    <div class="botline">Confirmed: 1 delta awarded to /u/challenger</div>
+  </header>
+
+  <section class="part" aria-labelledby="p1">
+    <div class="part-head prose">
+      <div class="eyebrow">Part 1</div>
+      <h2 id="p1">Length in disguise</h2>
+      <p>In the published training pairs, the longer of the two opening replies won <strong id="len-rate">63%</strong> of the time. Length also inflates almost every other count. A longer reply has more room for questions, hedges, sources and fallacies, so a feature can look persuasive just because it travels with length.</p>
+    </div>
+
+    <figure id="fig-fallacy">
+      <div class="fig-head">
+        <h3>Fallacies seem to help, until you compare comments of the same length</h3>
+        <p class="fig-sub" id="fallacy-sub"></p>
+      </div>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Fallacy comparison">
+          <button type="button" id="fal-raw" aria-pressed="true">Raw comparison</button>
+          <button type="button" id="fal-adj" aria-pressed="false">Account for length</button>
+        </div>
+        <div class="legend">
+          <span><i class="key bar-flag" style="background:var(--flag)"></i>Flagged for a fallacy</span>
+          <span><i class="key" style="background:var(--plain)"></i>Not flagged</span>
+        </div>
+      </div>
+      <p class="takeaway" id="fallacy-takeaway" aria-live="polite"></p>
+      <div class="pair-figs">
+        <div class="chart" id="chart-bars"></div>
+        <div>
+          <h3 style="font-size:16px;margin-bottom:8px">Odds of winning a delta, flagged vs. not flagged</h3>
+          <div class="dotplot" id="chart-or"></div>
+        </div>
+      </div>
+      <p class="note" id="fallacy-note"></p>
+      <details>
+        <summary>Show the data</summary>
+        <div class="table-wrap" id="table-fallacy"></div>
+      </details>
+    </figure>
+
+    <figure id="fig-pairs">
+      <div class="fig-head">
+        <h3>Matching on length erases most wording differences</h3>
+        <p class="fig-sub">How often the winning opening reply scores higher than the comparison reply to the same post, among pairs where the two differ. 50% means no difference.</p>
+      </div>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Which pairs">
+          <button type="button" id="pair-all" aria-pressed="true">All pairs</button>
+          <button type="button" id="pair-matched" aria-pressed="false">Pairs within 50 words</button>
+        </div>
+        <div class="legend">
+          <span><i class="key dot" style="background:var(--win)"></i>Winners score higher</span>
+          <span><i class="key dot" style="background:var(--lose)"></i>Winners score lower</span>
+          <span><i class="key dot" style="background:var(--flat)"></i>Interval includes 50%</span>
+        </div>
+      </div>
+      <p class="takeaway" id="pairs-takeaway" aria-live="polite"></p>
+      <div class="dotplot" id="chart-pairs"></div>
+      <p class="note">Bars show 95% intervals from resampling whole OP discussions. A dashed ring marks where a feature sat before length matching. Several features are yes/no indicators, so most pairs tie and only the untied pairs count.</p>
+      <details>
+        <summary>Show the data</summary>
+        <div class="table-wrap" id="table-pairs"></div>
+      </details>
+    </figure>
+  </section>
+
+  <section class="part" aria-labelledby="p2">
+    <div class="part-head prose">
+      <div class="eyebrow">Part 2</div>
+      <h2 id="p2">The clock</h2>
+      <p id="clock-intro"></p>
+    </div>
+
+    <figure id="fig-draw">
+      <div class="fig-head">
+        <h3>How fast does the chance of a delta fall?</h3>
+        <p class="fig-sub">The first point is given: replies posted within an hour of the original post. Drag across the chart to draw what you think happens next, then reveal the real curve.</p>
+      </div>
+      <div class="draw-wrap">
+        <div class="chart" id="chart-draw"></div>
+        <div class="controls">
+          <button type="button" class="btn" id="reveal">Show the real curve</button>
+          <button type="button" class="btn secondary" id="redraw" hidden>Draw again</button>
+          <span class="status" id="draw-status" aria-live="polite">Draw your guess, or reveal it now.</span>
+        </div>
+      </div>
+      <div class="result" id="draw-result" hidden aria-live="polite"></div>
+      <div>
+        <h3 style="font-size:16px;margin-bottom:4px">Replies in each bin</h3>
+        <div class="chart" id="chart-volume"></div>
+      </div>
+      <p class="note">Bins have unequal durations but equal spacing. Delay runs from the original post to the opening reply. A reply counts as a win if the OP awarded it a verified delta within seven days. The shaded band is a 95% interval from resampling whole OP discussions.</p>
+      <details>
+        <summary>Show the data</summary>
+        <div class="table-wrap" id="table-timing"></div>
+      </details>
+    </figure>
+  </section>
+
+  <footer class="sources">
+    <h3>Sources</h3>
+    <p>Every number on this page is read from teammates' committed results by <code>project/visualizations/delta_explorables/build_data.py</code>. To refresh it, fetch the branches below and rerun that script. Results on unmerged branches are exploratory and may change.</p>
+    <ul id="source-list"></ul>
+    <p>Associations only. A delta depends on the OP's willingness to change their mind, the discussion around a reply, and many things none of these features measure.</p>
+  </footer>
+</div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="data.js"></script>
+<script>
+(() => {
+  const D = window.VIZ_DATA;
+  const F = D.fallacy, P = D.pairs, T = D.timing;
+  const bins = T.bins;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const makeTransition = (ms) => d3.transition().duration(reduceMotion ? 0 : ms).ease(d3.easeCubicOut);
+  const pct = (v, digits = 1) => `${v.toFixed(digits)}%`;
+  const fmt1 = (v) => v.toFixed(1);
+  const int = d3.format(",");
+  const widthOf = (sel) => sel.node().getBoundingClientRect().width;
+  const once = (parent, tag, cls) => parent.selectAll(`${tag}.${cls}`).data([null]).join(tag).attr("class", cls);
+
+  /* ---------- tooltip ---------- */
+  const tip = d3.select("#tip");
+  function showTip(anchor, title, rows) {
+    tip.selectAll("*").remove();
+    tip.append("div").attr("class", "t-title").text(title);
+    const row = tip.selectAll("div.t-row").data(rows).join("div").attr("class", "t-row");
+    row.append("i").attr("class", "t-key").style("background", (d) => d.color || "transparent");
+    row.append("span").attr("class", "t-val").text((d) => d.value);
+    row.append("span").attr("class", "t-lab").text((d) => d.label);
+    tip.attr("hidden", null);
+    const a = anchor.getBoundingClientRect(), box = tip.node().getBoundingClientRect();
+    const left = Math.max(8, Math.min(window.innerWidth - box.width - 8, a.left + a.width / 2 - box.width / 2));
+    const top = a.top - box.height - 10 < 8 ? a.bottom + 10 : a.top - box.height - 10;
+    tip.style("left", `${left}px`).style("top", `${top}px`);
+  }
+  const hideTip = () => tip.attr("hidden", "");
+  window.addEventListener("scroll", hideTip, { passive: true });
+  function bindTip(selection, content) {
+    selection
+      .on("pointerenter focus", function (event, d) { showTip(...content.call(this, d)); })
+      .on("pointerleave blur", hideTip);
+  }
+
+  function table(container, headers, rows) {
+    const t = d3.select(container).append("table");
+    t.append("thead").append("tr").selectAll("th").data(headers).join("th").attr("scope", "col").text((d) => d);
+    t.append("tbody").selectAll("tr").data(rows).join("tr")
+      .selectAll("td").data((r) => r).join("td").text((d) => d);
+  }
+  function roundedTop({ x, y, w, h }) {
+    const r = Math.max(0, Math.min(4, w / 2, h));
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  }
+  function onResize(sel, callback) {
+    let last = widthOf(sel);
+    new ResizeObserver(() => {
+      const w = widthOf(sel);
+      if (w !== last) { last = w; callback(); }
+    }).observe(sel.node());
+  }
+  function toggle(ids, onChange) {
+    const buttons = d3.selectAll(ids.map((id) => `#${id}`).join(","));
+    buttons.on("click", function () {
+      buttons.attr("aria-pressed", "false");
+      d3.select(this).attr("aria-pressed", "true");
+      onChange(this.id);
+    });
+  }
+
+  /* ---------- copy filled from data ---------- */
+  d3.select("#len-rate").text(pct(P.length.rate));
+  d3.select("#fallacy-sub").text(`A fallacy classifier scored ${int(F.comments)} comments: all ${int(F.delta_comments)} that won an OP delta, plus up to five comments from the same post that did not.`);
+  d3.select("#fallacy-note").text("Rates are within this sample, which oversamples winners on purpose (about 0.9% of eligible CMV comments win a delta). Length quartiles split the sample into four equal groups by word count. Adjusted odds ratios compare comments within the same post and control for log length; 1.0 means no difference.");
+  d3.select("#clock-intro").text(`Timing is the other plain fact. For ${int(T.replies)} opening replies in the training period, the team recorded how long after the original post each one appeared and whether the OP awarded it a delta within a week.`);
+
+  /* ============ Figure 1a: delta rate, flagged vs not, overall → by length quartile ============ */
+  const barBox = d3.select("#chart-bars");
+  let barMode = "raw";
+  const barData = F.quartiles.flatMap((q, i) => [{ i, q, kind: "flag" }, { i, q, kind: "plain" }]);
+  const groupNames = ["Shortest", "2nd", "3rd", "Longest"];
+
+  function barLayout() {
+    const width = widthOf(barBox), height = 300, m = { l: 44, r: 8, t: 26, b: 58 };
+    return {
+      width, height, m, pw: width - m.l - m.r,
+      x: d3.scaleBand().domain(d3.range(F.quartiles.length)).range([m.l, width - m.r]).padding(0.2),
+      y: d3.scaleLinear().domain([0, 40]).range([height - m.b, m.t]),
+    };
+  }
+  function barGeometry(d, L) {
+    const raw = barMode === "raw";
+    const center = raw ? L.m.l + L.pw / 2 : L.x(d.i) + L.x.bandwidth() / 2;
+    const w = raw ? Math.min(72, L.pw * 0.16) : Math.min(40, L.x.bandwidth() * 0.4);
+    const v = raw ? (d.kind === "flag" ? F.overall.flagged : F.overall.not_flagged)
+      : (d.kind === "flag" ? d.q.flagged : d.q.not_flagged);
+    return { x: d.kind === "flag" ? center - w - 1 : center + 1, y: L.y(v), w, h: L.y(0) - L.y(v), v, center };
+  }
+  function renderBars(ms) {
+    const L = barLayout(), raw = barMode === "raw";
+    const visible = (i) => (raw ? i === 0 : true);
+    const tr = makeTransition(ms);
+    const svg = barBox.selectAll("svg").data([null]).join("svg")
+      .attr("width", L.width).attr("height", L.height)
+      .attr("role", "group").attr("aria-label", "Delta rate for flagged and unflagged comments");
+
+    once(svg, "g", "grid").attr("transform", `translate(${L.m.l},0)`)
+      .call(d3.axisLeft(L.y).tickValues([0, 10, 20, 30, 40]).tickFormat((d) => `${d}%`).tickSize(-L.pw).tickPadding(8))
+      .call((g) => g.select(".domain").remove());
+    once(svg, "text", "y-title").attr("x", L.m.l - 8).attr("y", L.m.t - 12).attr("text-anchor", "end").text("won ∆");
+
+    const bars = svg.selectAll("path.bar").data(barData).join("path")
+      .attr("class", (d) => `bar ${d.kind === "flag" ? "bar-flag" : "bar-plain"}`);
+    if (ms === 0) {
+      bars.attr("d", function (d) { this.__geo = barGeometry(d, L); return roundedTop(this.__geo); });
+    } else {
+      bars.transition(tr).attrTween("d", function (d) {
+        const to = barGeometry(d, L), from = this.__geo || to;
+        this.__geo = to;
+        const interpolate = d3.interpolateObject(from, to);
+        return (t) => roundedTop(interpolate(t));
+      });
+    }
+
+    svg.selectAll("text.value").data(barData).join("text").attr("class", "value").attr("text-anchor", "middle")
+      .each(function (d) {
+        const g = barGeometry(d, L);
+        d3.select(this).attr("x", g.x + g.w / 2).attr("y", g.y - 7)
+          .text(raw || g.w >= 34 ? pct(g.v) : `${Math.round(g.v)}%`);
+      })
+      .style("opacity", 0)
+      .transition().delay(reduceMotion ? 0 : ms).duration(reduceMotion ? 0 : 200)
+      .style("opacity", (d) => (visible(d.i) ? 1 : 0));
+
+    const groups = svg.selectAll("g.group").data(F.quartiles).join((enter) => {
+      const g = enter.append("g").attr("class", "group");
+      g.append("text").attr("class", "cat").attr("text-anchor", "middle");
+      g.append("text").attr("class", "sub").attr("text-anchor", "middle");
+      g.append("rect").attr("class", "hit").attr("fill", "transparent").attr("tabindex", 0);
+      return g;
+    });
+    groups.each(function (q, i) {
+      const g = d3.select(this);
+      const flag = barGeometry({ i, q, kind: "flag" }, L), plain = barGeometry({ i, q, kind: "plain" }, L);
+      g.select(".cat").attr("x", flag.center).attr("y", L.y(0) + 20)
+        .text(raw ? "All comments" : groupNames[i]);
+      g.select(".sub").attr("x", flag.center).attr("y", L.y(0) + 37)
+        .text(raw ? `${int(F.comments)} comments` : `${q.flag_rate}% flagged`);
+      g.selectAll("text").style("opacity", 0)
+        .transition().delay(reduceMotion ? 0 : ms).duration(reduceMotion ? 0 : 200)
+        .style("opacity", visible(i) ? 1 : 0);
+      g.select(".hit").attr("x", flag.x - 6).attr("width", plain.x + plain.w - flag.x + 12)
+        .attr("y", L.m.t).attr("height", L.y(0) - L.m.t + 40)
+        .style("display", visible(i) ? null : "none");
+    });
+    bindTip(groups.select(".hit"), function (q) {
+      const rawNow = barMode === "raw";
+      return [this, rawNow ? `All ${int(F.comments)} comments` : `${q.label}: ${q.flag_rate}% flagged`, [
+        { value: pct(rawNow ? F.overall.flagged : q.flagged), label: "of flagged comments won", color: "var(--flag)" },
+        { value: pct(rawNow ? F.overall.not_flagged : q.not_flagged), label: "of unflagged comments won", color: "var(--plain)" },
+      ]];
+    });
+  }
+
+  /* ============ Shared dot plot: HTML rows (labels wrap) + one SVG track per row ============ */
+  function dotplot(container, { domain, ticks, tickFormat, refValue, log = false, rows }) {
+    const root = d3.select(container);
+    const rowSel = root.selectAll("div.row").data(rows).join("div")
+      .attr("class", (d) => `row${d.refRow ? " ref-row" : ""}`).attr("tabindex", 0);
+    const label = rowSel.append("div").attr("class", "lbl");
+    label.append("b").text((d) => d.label);
+    label.filter((d) => d.desc).append("small").text((d) => d.desc);
+    const track = rowSel.append("svg").attr("class", "track");
+    track.append("line").attr("class", "ref");
+    track.append("circle").attr("class", "ghost").attr("r", 6);
+    track.append("line").attr("class", "ci");
+    track.append("circle").attr("class", "dot").attr("r", 6.5);
+    rowSel.append("div").attr("class", "val");
+    bindTip(rowSel, function (d) { return d.tip(this); });
+
+    const axisRow = root.append("div").attr("class", "axis-row");
+    axisRow.append("div");
+    const axisSvg = axisRow.append("svg").attr("class", "track axis");
+    axisRow.append("div");
+
+    function update(states, ms) {
+      const w = widthOf(axisSvg);
+      const x = (log ? d3.scaleLog() : d3.scaleLinear()).domain(domain).range([10, w - 10]).clamp(true);
+      once(axisSvg, "g", "x-axis")
+        .call(d3.axisBottom(x).tickValues(ticks).tickFormat(tickFormat).tickSize(5).tickSizeOuter(0))
+        .call((g) => g.select(".domain").remove());
+      const tr = makeTransition(ms);
+      const move = (sel) => (ms === 0 ? sel : sel.transition(tr));
+      rowSel.each(function (d, i) {
+        const s = states[i], cy = 20, svg = d3.select(this).select("svg.track");
+        svg.select(".ref").attr("x1", x(refValue)).attr("x2", x(refValue)).attr("y1", 0).attr("y2", 40);
+        const ghost = svg.select(".ghost").attr("cy", cy);
+        if (s.ghost != null) ghost.attr("cx", x(s.ghost));
+        move(ghost).style("opacity", s.ghost != null ? 1 : 0);
+        const dot = svg.select(".dot").attr("cy", cy).attr("class", `dot ${s.cls}`);
+        const ci = svg.select(".ci").attr("y1", cy).attr("y2", cy).attr("class", `ci ${s.cls}`);
+        if (s.value == null) {
+          move(dot).style("opacity", 0);
+          move(ci).style("opacity", 0);
+        } else {
+          move(dot).attr("cx", x(s.value)).style("opacity", 1);
+          move(ci).attr("x1", x(s.lo)).attr("x2", x(s.hi)).style("opacity", 1);
+        }
+        d3.select(this).select(".val").text(s.text).classed("dim", !!s.dim);
+      });
+    }
+    return { update };
+  }
+
+  /* ============ Figure 1b: fallacy odds ratios, raw → length-adjusted ============ */
+  let falMode = "raw";
+  const orPlot = dotplot("#chart-or", {
+    domain: [0.7, 2.4], ticks: [0.75, 1, 1.5, 2], tickFormat: (t) => `${t}×`, refValue: 1, log: true,
+    rows: F.odds_ratios.map((r, i) => ({
+      label: r.name.charAt(0).toUpperCase() + r.name.slice(1), refRow: i === 0,
+      tip(rowNode) {
+        const adj = falMode === "adj";
+        return [d3.select(rowNode).select(".dot").node(), this.label, [
+          { value: `${r.raw.toFixed(2)}×`, label: `raw [${r.raw_lo.toFixed(2)}–${r.raw_hi.toFixed(2)}]`, color: adj ? "var(--muted)" : "var(--flag)" },
+          { value: `${r.adj.toFixed(2)}×`, label: `length-adjusted [${r.adj_lo.toFixed(2)}–${r.adj_hi.toFixed(2)}]`, color: adj ? "var(--flag)" : "var(--muted)" },
+          { value: r.holm_p >= 0.995 ? "1.00" : r.holm_p.toFixed(2), label: "adjusted p (Holm)" },
+        ]];
+      },
+    })),
+  });
+  const orStates = () => F.odds_ratios.map((r) => (falMode === "adj"
+    ? { value: r.adj, lo: r.adj_lo, hi: r.adj_hi, cls: "c-flag", text: `${r.adj.toFixed(2)}×`, ghost: r.raw }
+    : { value: r.raw, lo: r.raw_lo, hi: r.raw_hi, cls: "c-flag", text: `${r.raw.toFixed(2)}×`, ghost: null }));
+
+  function renderFallacyTakeaway() {
+    const el = d3.select("#fallacy-takeaway").html(null);
+    const q = F.quartiles;
+    if (falMode === "raw") {
+      el.append("span").text("Flagged comments won a delta ");
+      el.append("strong").text(`${(F.overall.flagged / F.overall.not_flagged).toFixed(1)}× as often`);
+      el.append("span").text(` (${pct(F.overall.flagged)} vs. ${pct(F.overall.not_flagged)}). Every fallacy type looks like it helps.`);
+    } else {
+      el.append("span").text("At the same length, flagged and unflagged comments win at ");
+      el.append("strong").text("nearly the same rate");
+      el.append("span").text(`. Longer comments get flagged more (${q[0].flag_rate}% → ${q[q.length - 1].flag_rate}%) and win more, which made fallacies look helpful.`);
+    }
+  }
+  function renderFallacy(ms) {
+    barMode = falMode === "raw" ? "raw" : "split";
+    renderFallacyTakeaway();
+    renderBars(ms);
+    orPlot.update(orStates(), ms);
+  }
+  toggle(["fal-raw", "fal-adj"], (id) => { falMode = id === "fal-adj" ? "adj" : "raw"; renderFallacy(700); });
+
+  table("#table-fallacy", ["Group", "Flagged", "Won ∆ if flagged", "Won ∆ if not flagged"],
+    [["All comments", "", pct(F.overall.flagged), pct(F.overall.not_flagged)],
+      ...F.quartiles.map((q) => [`Length ${q.label}`, `${q.flag_rate}%`, `${q.flagged}%`, `${q.not_flagged}%`])]);
+  table("#table-fallacy", ["Fallacy", "Raw OR", "95% CI", "Adjusted OR", "95% CI", "Holm p"],
+    F.odds_ratios.map((r) => [r.name, r.raw.toFixed(2), `${r.raw_lo.toFixed(2)}–${r.raw_hi.toFixed(2)}`,
+      r.adj.toFixed(2), `${r.adj_lo.toFixed(2)}–${r.adj_hi.toFixed(2)}`, r.holm_p.toFixed(2)]));
+
+  /* ============ Figure 2: pair features, all pairs → within 50 words ============ */
+  const features = d3.sort(P.features, (a, b) => b.all.rate - a.all.rate);
+  const classify = (e) => (e.lo > 50 ? "c-up" : e.hi < 50 ? "c-down" : "c-flat");
+  const classColor = { "c-up": "var(--win)", "c-down": "var(--lose)", "c-flat": "var(--flat)" };
+  let pairMode = "all";
+  const pairPlot = dotplot("#chart-pairs", {
+    domain: [28, 72], ticks: [30, 40, 50, 60, 70], tickFormat: (t) => `${t}%`, refValue: 50,
+    rows: [
+      {
+        label: "Word count", desc: "Longer opening reply", refRow: true,
+        tip(rowNode) {
+          return [rowNode, "Word count", pairMode === "all"
+            ? [{ value: pct(P.length.rate), label: `longer reply won [${fmt1(P.length.lo)}–${fmt1(P.length.hi)}]`, color: "var(--win)" }]
+            : [{ value: "—", label: "held within 50 words by design" }]];
+        },
+      },
+      ...features.map((f) => ({
+        label: f.label, desc: f.desc,
+        tip(rowNode) {
+          const e = f[pairMode], other = f[pairMode === "all" ? "matched" : "all"];
+          return [d3.select(rowNode).select(".dot").node(), f.label, [
+            { value: pct(e.rate), label: `winner higher [${fmt1(e.lo)}–${fmt1(e.hi)}]`, color: classColor[classify(e)] },
+            { value: int(e.n), label: `untied pairs of ${int(e.pairs)}` },
+            { value: pct(other.rate), label: pairMode === "all" ? "after length matching" : "before length matching", color: "var(--muted)" },
+          ]];
+        },
+      })),
+    ],
+  });
+  function pairStates() {
+    const length = pairMode === "all"
+      ? { value: P.length.rate, lo: P.length.lo, hi: P.length.hi, cls: "c-up", text: pct(P.length.rate) }
+      : { value: null, cls: "c-flat", text: "matched", dim: true, ghost: P.length.rate };
+    return [length, ...features.map((f) => {
+      const e = f[pairMode];
+      return { value: e.rate, lo: e.lo, hi: e.hi, cls: classify(e), text: pct(e.rate), ghost: pairMode === "matched" ? f.all.rate : null };
+    })];
+  }
+  function renderPairTakeaway() {
+    const el = d3.select("#pairs-takeaway").html(null);
+    const differing = features.filter((f) => classify(f[pairMode]) !== "c-flat");
+    if (pairMode === "all") {
+      el.append("strong").text(`${differing.length} of ${features.length} wording features`);
+      el.append("span").text(" separate winners from losers, all by a few points. Now compare only replies of similar length.");
+      return;
+    }
+    el.append("strong").text(`${differing.length} of ${features.length}`);
+    el.append("span").text(" still differ. ");
+    const similarity = differing.find((f) => f.key.startsWith("OP"));
+    if (similarity) {
+      el.append("span").text(`Similarity to the OP gets clearer: winning replies stay further from the original post's meaning (${pct(similarity.matched.rate)} winner-higher). They tend to add something new.`);
+    }
+  }
+  function renderPairs(ms) {
+    renderPairTakeaway();
+    pairPlot.update(pairStates(), ms);
+  }
+  d3.select("#pair-all").text(`All ${int(P.all_pairs)} pairs`);
+  d3.select("#pair-matched").text(`${int(P.matched_pairs)} pairs within 50 words`);
+  toggle(["pair-all", "pair-matched"], (id) => { pairMode = id === "pair-matched" ? "matched" : "all"; renderPairs(700); });
+
+  table("#table-pairs", ["Feature", "All: winner higher", "95% CI", "Untied", "Within 50 words", "95% CI", "Untied"],
+    [["Word count", pct(P.length.rate), `${fmt1(P.length.lo)}–${fmt1(P.length.hi)}`, "", "—", "", ""],
+      ...features.map((f) => [f.label, pct(f.all.rate), `${fmt1(f.all.lo)}–${fmt1(f.all.hi)}`, int(f.all.n),
+        pct(f.matched.rate), `${fmt1(f.matched.lo)}–${fmt1(f.matched.hi)}`, int(f.matched.n)])]);
+
+  /* ============ Figure 3: draw your guess of the timing curve ============ */
+  const drawBox = d3.select("#chart-draw");
+  const volBox = d3.select("#chart-volume");
+  const statusEl = d3.select("#draw-status");
+  const resultEl = d3.select("#draw-result");
+  const freshGuess = () => bins.map((b, i) => (i === 0 ? b.rate : null));
+  const draw = { guess: freshGuess(), revealed: false, last: null, L: null, svg: null };
+  const shortLabel = (s) => s.replace(">", "").replace(/ (h|d)$/, "$1").replace(/^7d$/, "7d+");
+
+  function drawLayout(box, heightWide, heightNarrow, bottom) {
+    const width = widthOf(box), narrow = width < 520;
+    const m = { l: 44, r: 12, t: 20, b: narrow ? bottom + 22 : bottom };
+    const height = narrow ? heightNarrow : heightWide;
+    const x = d3.scaleBand().domain(d3.range(bins.length)).range([m.l, width - m.r]);
+    return { width, height, m, narrow, x, cx: (i) => x(i) + x.bandwidth() / 2 };
+  }
+  function binAxis(g, L, yPos) {
+    g.attr("transform", `translate(0,${yPos})`)
+      .call(d3.axisBottom(L.x).tickFormat((i) => shortLabel(bins[i].label)).tickSize(0).tickPadding(10))
+      .call((a) => a.select(".domain").remove());
+    if (L.narrow) {
+      g.selectAll(".tick text").attr("text-anchor", "end").attr("y", 0).attr("dy", "0.35em")
+        .attr("transform", "translate(0,12) rotate(-40)");
+    }
+  }
+  const guessLine = (L) => d3.line().defined((v) => v != null).x((v, i) => L.cx(i)).y((v) => L.y(v));
+
+  function buildDraw() {
+    const L = drawLayout(drawBox, 340, 300, 34);
+    L.y = d3.scaleLinear().domain([0, 7]).range([L.height - L.m.b, L.m.t]);
+    draw.L = L;
+    drawBox.selectAll("*").remove();
+    const svg = drawBox.append("svg").attr("class", "draw-svg").classed("revealed", draw.revealed)
+      .attr("width", L.width).attr("height", L.height).attr("role", "img")
+      .attr("aria-label", "Delta rate by reply delay. Draw a guess, then reveal the real curve.");
+    draw.svg = svg;
+
+    svg.append("g").attr("class", "grid").attr("transform", `translate(${L.m.l},0)`)
+      .call(d3.axisLeft(L.y).ticks(7).tickFormat((d) => `${d}%`).tickSize(-(L.width - L.m.l - L.m.r)).tickPadding(8))
+      .call((g) => g.select(".domain").remove());
+    svg.append("text").attr("class", "sub").attr("x", L.m.l - 8).attr("y", L.m.t - 8).attr("text-anchor", "end").text("won ∆");
+    svg.append("g").call((g) => binAxis(g, L, L.y(0)));
+    svg.append("rect").attr("class", "col-hi").attr("y", L.m.t).attr("height", L.y(0) - L.m.t)
+      .attr("width", L.x.bandwidth()).attr("opacity", 0);
+    svg.append("line").attr("class", "crosshair").attr("y1", L.m.t).attr("y2", L.y(0)).attr("opacity", 0);
+
+    svg.append("defs").append("clipPath").attr("id", "reveal-clip")
+      .append("rect").attr("height", L.height).attr("width", draw.revealed ? L.width : 0);
+    const real = svg.append("g").attr("class", "real").attr("clip-path", "url(#reveal-clip)")
+      .attr("opacity", draw.revealed ? 1 : 0);
+    real.append("path").attr("class", "real-band").datum(bins)
+      .attr("d", d3.area().x((b, i) => L.cx(i)).y0((b) => L.y(b.lo)).y1((b) => L.y(b.hi)));
+    real.append("path").attr("class", "real-line").datum(bins)
+      .attr("d", d3.line().x((b, i) => L.cx(i)).y((b) => L.y(b.rate)));
+    real.selectAll("circle").data(bins).join("circle").attr("class", "real-dot")
+      .attr("cx", (b, i) => L.cx(i)).attr("cy", (b) => L.y(b.rate)).attr("r", 4.5);
+    const lastBin = bins[bins.length - 1];
+    real.append("text").attr("class", "value").attr("text-anchor", "end")
+      .attr("x", L.cx(bins.length - 1)).attr("y", L.y(lastBin.rate) - 12).text(`${pct(lastBin.rate)} after a week`);
+
+    svg.append("path").attr("class", "guess-line");
+    svg.append("g").attr("class", "guess-dots");
+    svg.append("circle").attr("class", "anchor-dot").attr("cx", L.cx(0)).attr("cy", L.y(bins[0].rate)).attr("r", 6);
+    svg.append("text").attr("class", "value").attr("x", L.cx(0) + 12).attr("y", L.y(bins[0].rate) - 10)
+      .text(`${pct(bins[0].rate)} in the first hour`);
+    svg.append("text").attr("class", "draw-hint").attr("text-anchor", "middle")
+      .attr("x", L.x(4) + L.x.bandwidth()).attr("y", L.y(4.2)).text("Drag here to draw the rest →");
+
+    svg.call(d3.drag()
+      .filter((event) => !draw.revealed && !event.ctrlKey && !event.button)
+      .container(svg.node())
+      .on("start", (event) => { draw.last = null; paint(event.x, event.y); })
+      .on("drag", (event) => paint(event.x, event.y)));
+    svg.on("pointermove", (event) => { if (draw.revealed) hoverReal(event); })
+      .on("pointerleave", () => {
+        if (!draw.revealed) return;
+        svg.select(".crosshair").attr("opacity", 0);
+        svg.select(".col-hi").attr("opacity", 0);
+        hideTip();
+      });
+    renderGuess();
+    buildVolume();
+  }
+  function renderGuess() {
+    const L = draw.L, svg = draw.svg;
+    svg.select(".guess-line").attr("d", guessLine(L)(draw.guess));
+    const points = draw.guess.map((v, i) => ({ v, i })).filter((p) => p.i > 0 && p.v != null);
+    svg.select(".guess-dots").selectAll("circle").data(points, (p) => p.i).join("circle")
+      .attr("class", "guess-dot").attr("r", 3.5).attr("cx", (p) => L.cx(p.i)).attr("cy", (p) => L.y(p.v));
+    const drawn = points.length;
+    svg.select(".draw-hint").style("opacity", drawn > 0 || draw.revealed ? 0 : 1);
+    if (draw.revealed) return;
+    const left = bins.length - 1 - drawn;
+    statusEl.text(drawn === 0 ? "Draw your guess, or reveal it now." : left > 0 ? `Keep going: ${left} bins left.` : "Done. Reveal the real curve.");
+  }
+  const binAt = (px) => Math.max(0, Math.min(bins.length - 1, Math.floor((px - draw.L.m.l) / draw.L.x.step())));
+  function paint(px, py) {
+    const idx = Math.max(1, binAt(px));
+    const value = Math.max(0, Math.min(7, draw.L.y.invert(py)));
+    if (draw.last != null && draw.last !== idx) {
+      const start = draw.guess[draw.last] ?? value;
+      const between = d3.interpolateNumber(start, value);
+      const step = idx > draw.last ? 1 : -1;
+      for (let i = draw.last + step; i !== idx; i += step) {
+        if (i >= 1) draw.guess[i] = between((i - draw.last) / (idx - draw.last));
+      }
+    }
+    draw.guess[idx] = value;
+    draw.last = idx;
+    renderGuess();
+  }
+  function hoverReal(event) {
+    const L = draw.L, svg = draw.svg;
+    const i = binAt(d3.pointer(event, svg.node())[0]), b = bins[i];
+    svg.select(".crosshair").attr("x1", L.cx(i)).attr("x2", L.cx(i)).attr("opacity", 1);
+    const column = svg.select(".col-hi").attr("x", L.x(i)).attr("opacity", 1);
+    const rows = [
+      { value: pct(b.rate, 2), label: `won ∆ [${b.lo.toFixed(2)}–${b.hi.toFixed(2)}]`, color: "var(--win)" },
+      { value: int(b.replies), label: "replies" },
+    ];
+    if (i > 0 && draw.guess[i] != null) rows.splice(1, 0, { value: pct(draw.guess[i], 2), label: "your guess", color: "var(--ink)" });
+    showTip(column.node(), `Reply posted ${b.label} after the OP`, rows);
+  }
+  function reveal() {
+    if (draw.revealed) return;
+    draw.revealed = true;
+    const svg = draw.svg.classed("revealed", true).on(".drag", null).style("touch-action", null);
+    svg.select(".draw-hint").style("opacity", 0);
+    svg.select(".real").attr("opacity", 1);
+    svg.select("#reveal-clip rect").attr("width", 0).transition(makeTransition(1100)).attr("width", draw.L.width);
+    d3.select("#reveal").attr("hidden", "");
+    d3.select("#redraw").attr("hidden", null);
+    statusEl.text("Hover the chart to compare each bin.");
+    writeResult();
+  }
+  function writeResult() {
+    resultEl.html(null).attr("hidden", null);
+    const day = bins.findIndex((b) => b.label.includes("1–2 d"));
+    const first = bins[0], last = bins[bins.length - 1], guessDay = draw.guess[day];
+    if (guessDay != null) {
+      const real = bins[day].rate;
+      const p = resultEl.append("p");
+      p.append("span").text(`You guessed ${pct(guessDay)} for replies posted 1–2 days after the OP. The real rate is `);
+      p.append("strong").text(pct(real, 2));
+      p.append("span").text(guessDay > real * 1.5 ? ", much lower than you drew." : guessDay < real / 1.5 ? ", a little higher than you drew." : ". Close.");
+    }
+    const p2 = resultEl.append("p");
+    p2.append("span").text("A reply in the first hour wins a delta ");
+    p2.append("strong").text(`${Math.round(first.rate / last.rate)}× as often`);
+    p2.append("span").text(` as one posted more than a week later (${pct(first.rate)} vs. ${pct(last.rate, 2)}). Even the gap between the first hour and hours 6–12 is more than fourfold.`);
+    resultEl.append("p").text(`With no text at all, reply delay alone ranks delta-winning replies above the rest with an ROC-AUC of ${T.delay_only_auc.toFixed(2)}. Early replies also face less competition and reach the OP while they are still engaged, so timing mixes several effects.`);
+  }
+  function resetDraw() {
+    draw.revealed = false;
+    draw.guess = freshGuess();
+    resultEl.attr("hidden", "");
+    d3.select("#reveal").attr("hidden", null);
+    d3.select("#redraw").attr("hidden", "");
+    hideTip();
+    buildDraw();
+  }
+  d3.select("#reveal").on("click", reveal);
+  d3.select("#redraw").on("click", resetDraw);
+
+  function buildVolume() {
+    const L = drawLayout(volBox, 96, 120, 38);
+    const base = 58;
+    const y = d3.scaleLinear().domain([0, d3.max(bins, (b) => b.replies)]).range([base, 18]);
+    const w = Math.min(40, L.x.bandwidth() * 0.6);
+    volBox.selectAll("*").remove();
+    const svg = volBox.append("svg").attr("width", L.width).attr("height", L.height)
+      .attr("role", "group").attr("aria-label", "Opening replies in each delay bin");
+    svg.selectAll("path.vol-bar").data(bins).join("path").attr("class", "vol-bar")
+      .attr("d", (b, i) => roundedTop({ x: L.cx(i) - w / 2, y: y(b.replies), w, h: base - y(b.replies) }));
+    svg.append("line").attr("class", "baseline").attr("x1", L.m.l).attr("x2", L.width - L.m.r).attr("y1", base).attr("y2", base);
+    svg.append("text").attr("class", "value").attr("x", L.cx(0) + w / 2 + 6).attr("y", 28).text(`${int(bins[0].replies)} replies`);
+    svg.append("g").call((g) => binAxis(g, L, base));
+    const hits = svg.selectAll("rect.hit").data(bins).join("rect").attr("class", "hit").attr("fill", "transparent")
+      .attr("tabindex", 0).attr("x", (b, i) => L.x(i)).attr("width", L.x.bandwidth()).attr("y", 0).attr("height", base);
+    bindTip(hits, function (b) {
+      return [this, `Reply posted ${b.label} after the OP`, [
+        { value: int(b.replies), label: "replies" }, { value: int(b.deltas), label: "won a delta" }]];
+    });
+  }
+
+  table("#table-timing", ["Reply delay", "Replies", "Won a delta", "Rate", "95% CI"],
+    bins.map((b) => [b.label, int(b.replies), int(b.deltas), pct(b.rate, 2), `${b.lo.toFixed(2)}–${b.hi.toFixed(2)}%`]));
+
+  /* ---------- sources ---------- */
+  const sourceNames = {
+    timing: "Reply delay and delta rate (Paola Calle)",
+    length: "Paired argument length (Paola Calle)",
+    strategies: "Paired linguistic strategies (Paola Calle)",
+    fallacy_csv: "Fallacy odds ratios (evanjpowell)",
+    fallacy_readme: "Fallacy length-quartile table (evanjpowell)",
+  };
+  const items = d3.select("#source-list").selectAll("li").data(Object.entries(D.sources)).join("li");
+  items.append("span").text(([key]) => `${sourceNames[key] || key}: `);
+  items.append("code").text(([, s]) => s.path);
+  items.append("span").text(([, s]) => ` at ${s.ref} (${s.commit})${s.ref === "origin/main" ? "" : ", unmerged branch"}.`);
+  d3.select("#source-list").append("li").text(`Data built ${D.built}. Charts drawn with D3 v${d3.version}.`);
+
+  /* ---------- boot ---------- */
+  renderFallacy(0);
+  renderPairs(0);
+  buildDraw();
+  onResize(barBox, () => renderBars(0));
+  onResize(d3.select("#chart-or"), () => orPlot.update(orStates(), 0));
+  onResize(d3.select("#chart-pairs"), () => pairPlot.update(pairStates(), 0));
+  onResize(drawBox, buildDraw);
+})();
+</script>

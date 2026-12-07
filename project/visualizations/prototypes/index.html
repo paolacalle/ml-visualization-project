@@ -1,0 +1,127 @@
+<title>Delta Prototypes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script>
+  // Apply a saved light/dark choice before anything paints, so the page doesn't flash the other theme.
+  try { const saved = localStorage.getItem("theme"); if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved; } catch (e) {}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/gallery.css">
+<!-- body -->
+
+<nav class="bar" aria-label="Prototypes">
+  <div class="wrap">
+    <a class="brand" href="#home">Delta prototypes</a>
+    <div class="tabs" id="tabs"></div>
+    <div class="theme-switch" id="theme-switch" role="group" aria-label="Color theme">
+      <button type="button" data-theme-choice="light">Light</button>
+      <button type="button" data-theme-choice="dark">Dark</button>
+    </div>
+  </div>
+</nav>
+<main class="wrap" id="views">
+  <section class="view" data-view="home">
+    <div class="view-head">
+      <h1>What wins a delta on r/ChangeMyView</h1>
+      <p>Nine prototype views of the same data. Each one opens in its own tab.</p>
+    </div>
+    <div class="cards" id="cards"></div>
+    <p class="source">Numbers are computed by <code>build_prototype_data.py</code> from the raw corpus and may differ slightly from other team notebooks.</p>
+  </section>
+</main>
+<footer class="wrap site-footer">
+  <p><b>Source.</b> Chenhao Tan, Vlad Niculae, Cristian Danescu-Niculescu-Mizil and Lillian Lee. 2016. <a href="https://www.cs.cornell.edu/~cristian/pdfs/winning_arguments.pdf" target="_blank" rel="noopener">Winning Arguments: Interaction Dynamics and Persuasion Strategies in Good-faith Online Discussions</a>. In <i>Proceedings of the 25th International World Wide Web Conference (WWW 2016)</i>.</p>
+  <p>Data: Cornell ChangeMyView Data v1.0, released with the paper. Posts and comments from r/ChangeMyView, January 2013 to September 2015; these views use the training period (January 2013 to May 2015) except where held-out pairs are noted.</p>
+</footer>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="js/common.js"></script>
+<script src="js/p1_dots.js"></script>
+<script src="js/p2_write.js"></script>
+<script src="js/p3_seesaw.js"></script>
+<script src="js/p4_timelapse.js"></script>
+<script src="js/p5_day.js"></script>
+<script src="js/p6_topics.js"></script>
+<script src="js/p7_xray.js"></script>
+<script src="js/p8_game.js"></script>
+<script src="js/p9_forest.js"></script>
+<script>
+(() => {
+  const VIEWS = [
+    { id: "game", tab: "Guess the winner", data: ["game"],
+      title: "Can you tell which reply won the delta?",
+      how: "Read a real post and two replies to it, then pick the one you think changed the author's mind." },
+    { id: "dots", tab: "Step by step", data: ["dots"],
+      title: "Longer replies usually win, until both replies are a similar length",
+      how: "Scroll to move through the steps. Each dot is one opening reply." },
+    { id: "write", tab: "Score a reply", data: ["write"],
+      title: "A simple model rewards length more than anything else",
+      how: "Edit the reply on the right. The model compares it with the reply that won." },
+    { id: "seesaw", tab: "Length matching", data: ["dots"],
+      title: "Matched for length, the longer reply barely wins, but the reply with a link still does",
+      how: "Each square is one pair of replies. Pick what to compare, then lower the limit to keep only pairs whose replies are close in length." },
+    { id: "timelapse", tab: "Thread growth", data: ["threads"],
+      title: "Most of a discussion happens in its first day",
+      how: "Press play to grow the reply tree. Blue marks a comment that won a delta." },
+    { id: "forest", tab: "Comment trees", data: ["forest"],
+      title: "Most deltas go to the first reply in a chain, but chains where the OP writes back win more often",
+      how: "Each circle is one discussion, drawn as its tree of replies with the post at the center. Click one to read the exchange that won a delta." },
+    { id: "day", tab: "One day", data: ["day"],
+      title: "Every comment posted on r/ChangeMyView on March 21, 2014",
+      how: "Press play. Each dot is a post; it grows with new comments and flashes blue when the author awards a delta." },
+    { id: "topics", tab: "By topic", data: ["dots"],
+      title: "The longer reply wins in every topic, 61% to 66% of pairs",
+      how: "Each dot is a post, placed by what it is about. Click a topic or drag over the map to update the charts." },
+    { id: "xray", tab: "Word markers", data: ["xray"],
+      title: "Replies of similar length use similar words",
+      how: "Pick a marker to highlight it in a winning and a losing reply of about the same length." },
+  ];
+  const views = d3.select("#views");
+  d3.select("#tabs").selectAll("a").data(VIEWS).join("a").attr("href", (v) => `#${v.id}`).text((v) => v.tab);
+  const card = d3.select("#cards").selectAll("a").data(VIEWS).join("a").attr("class", "card").attr("href", (v) => `#${v.id}`);
+  card.append("h3").text((v) => v.tab);
+  card.append("p").text((v) => v.title);
+
+  const section = views.selectAll("section.proto").data(VIEWS).join("section").attr("class", "view proto")
+    .attr("data-view", (v) => v.id).attr("hidden", "");
+  const head = section.append("div").attr("class", "view-head");
+  head.append("h2").text((v) => v.title);
+  head.append("p").text((v) => v.how);
+  section.append("div").attr("class", "view-body").append("p").attr("class", "loading").text("Loading…");
+
+  const started = new Set();
+  function show() {
+    const id = VIEWS.some((v) => v.id === location.hash.slice(1)) ? location.hash.slice(1) : "home";
+    views.selectAll("section.view").attr("hidden", function () { return this.dataset.view === id ? null : ""; });
+    d3.selectAll("#tabs a").attr("aria-current", (v) => (v.id === id ? "page" : null));
+    const current = d3.select("#tabs a[aria-current]").node();
+    if (current) current.scrollIntoView({ block: "nearest", inline: "nearest" });
+    window.scrollTo(0, 0);
+    H.hideTip();
+    const view = VIEWS.find((v) => v.id === id);
+    if (!view || started.has(id)) return;
+    started.add(id);
+    const body = views.select(`section[data-view="${id}"] .view-body`);
+    Promise.all(view.data.map((name) => H.loadScript(`data/${name}.js`)))
+      .then(() => requestAnimationFrame(() => PROTOS[id].init(body.node())))
+      .catch((err) => { body.select(".loading").text(`${err.message}. Reload the page to try again.`); started.delete(id); });
+  }
+  window.addEventListener("hashchange", show);
+  show();
+
+  // Light/dark switch. Until the reader picks one, the page follows the system setting.
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+  const themeNow = () => document.documentElement.dataset.theme || (systemDark.matches ? "dark" : "light");
+  const themeButtons = d3.selectAll("#theme-switch button");
+  const markTheme = () => themeButtons.attr("aria-pressed", function () { return String(this.dataset.themeChoice === themeNow()); });
+  themeButtons.on("click", function () {
+    document.documentElement.dataset.theme = this.dataset.themeChoice;
+    try { localStorage.setItem("theme", this.dataset.themeChoice); } catch (e) {}
+    markTheme();
+  });
+  systemDark.addEventListener("change", markTheme);
+  markTheme();
+})();
+</script>
