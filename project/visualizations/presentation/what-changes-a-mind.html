@@ -363,6 +363,77 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .msg-card.award { margin-left: clamp(32px, 4vw, 80px); }
 .note { margin: 0; font-size: var(--s-small); color: var(--muted); }
 
+/* LLM investigation */
+.llm-slide .llm-body { flex: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; align-content: stretch; gap: clamp(24px, 4vw, 96px); }
+.llm-slide .llm-steps {
+  display: grid;
+  gap: clamp(18px, 6vh, 64px);
+  margin: 0;
+  padding-inline-start: 1.4em;
+  font-size: clamp(18px, 1.9vw, 38px);
+  line-height: 1.3;
+}
+.llm-slide .llm-steps li::marker { content: counter(list-item) "  "; color: var(--win); font-weight: 500; }
+.llm-slide .llm-steps b { color: var(--ink); font-weight: 600; }
+.llm-results { display: grid; gap: clamp(10px, 2vh, 22px); }
+.llm-results h3 { margin: 0; font-size: var(--s-body); font-weight: 600; color: var(--ink); }
+.llm-table { border-collapse: collapse; font-size: clamp(18px, 1.7vw, 36px); }
+.llm-table th { text-align: right; font-size: var(--s-small); font-weight: 600; letter-spacing: .06em; color: var(--muted); padding-bottom: .4em; }
+.llm-table td { padding: .45em 0; border-bottom: 1px solid var(--grid); color: var(--ink); }
+.llm-table td:last-child { text-align: right; padding-left: 2em; font-family: var(--font-data); font-variant-numeric: tabular-nums; font-weight: 600; }
+.llm-table tr.chance td { color: var(--muted); font-weight: 400; border-bottom: 0; }
+.llm-takeaway { margin: .3em 0 0; color: var(--win); font-weight: 500; font-size: var(--s-lead); line-height: 1.3; }
+.llm-results .note { margin-top: .2em; }
+
+/* Probe heatmap: where named features live in the LLM. Teal, so it doesn't read as blue = won a delta. */
+.probe-slide { --heat: #0b5a52; }
+:root[data-theme="dark"] .probe-slide { --heat: #a3eadb; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .probe-slide { --heat: #a3eadb; } }
+.probe-body { flex: 1; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: center; gap: clamp(24px, 4vw, 96px); }
+.probe-heat { border-collapse: separate; border-spacing: 3px; font-size: clamp(12px, 1vw, 21px); }
+.probe-heat thead th { font-weight: 500; color: var(--muted); font-size: var(--s-small); text-align: center; padding: 0 0 .1em; }
+.probe-heat thead .axis-label th { font-weight: 400; padding-bottom: .5em; }
+.probe-heat tbody th[scope="row"] { text-align: right; font-weight: 400; color: var(--ink-2); padding-right: .7em; white-space: nowrap; }
+.probe-heat tr.grp th { text-align: left; padding: .55em 0 .1em; font-size: var(--s-small); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.probe-heat tbody tr:first-child.grp th { padding-top: 0; }
+.probe-heat td { width: 3.4em; height: 1.3em; border-radius: 3px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent); text-align: center; background: color-mix(in srgb, var(--heat) var(--v), var(--bg)); }
+.probe-heat td .best { font-size: .95em; color: var(--ink); }
+.probe-heat td.dark .best { color: var(--bg); }
+.probe-heat td.bestv { background: none; box-shadow: none; width: auto; padding-left: .5em; text-align: left; font-family: var(--font-data); font-variant-numeric: tabular-nums; color: var(--ink); }
+.probe-legend { display: flex; align-items: center; gap: .5em; font-size: var(--s-small); color: var(--muted); margin-top: .6em; }
+.probe-legend .ramp { display: inline-flex; gap: 2px; }
+.probe-legend .ramp i { width: 2.2em; height: 1em; border-radius: 2px; background: color-mix(in srgb, var(--heat) var(--v), var(--bg)); outline: 1px solid var(--grid); }
+.probe-legend .best { margin-left: 1.2em; color: var(--ink); font-size: 1em; }
+.probe-points { display: grid; gap: clamp(16px, 4.5vh, 48px); margin: 0; padding-inline-start: 1.1em; font-size: clamp(17px, 1.55vw, 32px); line-height: 1.35; color: var(--ink-2); }
+.probe-points li::marker { color: var(--win); }
+.probe-points b { color: var(--ink); font-weight: 600; }
+
+/* PC graph: named features linked to the LLM's principal components. Teal/purple, so it doesn't read as won/lost. */
+.pc-slide { --pc-pos: #0d8a78; --pc-neg: #8e3fa8; }
+:root[data-theme="dark"] .pc-slide { --pc-pos: #2bb39b; --pc-neg: #b578d0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pc-slide { --pc-pos: #2bb39b; --pc-neg: #b578d0; } }
+.pc-body { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(6px, 1.5vh, 16px); padding-top: clamp(4px, 1.5vh, 20px); }
+.pc-graph { width: 100%; height: 100%; min-height: 0; }
+.pc-graph path { fill: none; stroke-linecap: round; opacity: .8; }
+.pc-graph path.pos, .pc-legend i.pos { stroke: var(--pc-pos); background: var(--pc-pos); }
+.pc-graph path.neg, .pc-legend i.neg { stroke: var(--pc-neg); background: var(--pc-neg); }
+.pc-graph path:hover { opacity: 1; }
+.pc-graph .feat { font-size: 23px; fill: var(--ink-2); }
+.pc-graph circle { fill: var(--muted); }
+.pc-node rect { fill: var(--panel); stroke: var(--axis); }
+.pc-node .pc-name { font-size: 36px; font-weight: 700; fill: var(--ink); }
+.pc-node .pc-gloss { font-size: 25px; fill: var(--ink); }
+.pc-node .pc-pct { font-size: 58px; font-weight: 700; fill: var(--ink); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pc-node .pc-pct-label { font-size: 17px; fill: var(--muted); }
+.pc-node .pc-meta { font-size: 22px; fill: var(--ink-2); }
+.pc-graph .more text { font-size: 18px; fill: var(--muted); }
+.pc-graph .more .dots { font-size: 34px; font-weight: 700; }
+.pc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .4em 2em; font-size: var(--s-small); color: var(--muted); }
+.pc-legend i { display: inline-block; width: 2em; height: .5em; border-radius: 2px; margin-right: .5em; vertical-align: middle; }
+.pc-widths { display: inline-flex; align-items: center; gap: .4em; }
+.pc-widths .w { width: 2.6em; height: 1.1em; margin-left: .6em; }
+.pc-widths .w line { stroke: var(--ink-2); stroke-linecap: round; }
+
 /* ChangeMyView persuasion slide */
 .cmv-slide {
   --step-size: clamp(17px, 1.8vw, 34px);
@@ -1142,40 +1213,10 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
   <aside class="notes">Each dot is one opening reply (6,912). Step through: split by outcome, sort by length, then one dot per pair by how much longer the winner was (63% longer won), then only pairs within 50 words (53%), then timing (54% earlier won).</aside>
 </section>
 
-<!-- 12 · Semantic features couldn't match length -->
-<section class="slide" aria-label="Semantic features">
-  <div class="slide-head">
-    <p class="eyebrow">Looking for semantic signal</p>
-    <h2>Simple semantic features didn’t come close to length</h2>
-  </div>
-  <div class="slide-body cols-2">
-    <div class="stat-grid">
-      <div class="stat"><div class="num">0.70</div><p>AUC from length and timing alone</p></div>
-      <div class="stat"><div class="num">0.57</div><p>AUC from 18 argument features with length and timing removed: fallacies, hedges, sources, analogies, numbers, moral words</p></div>
-    </div>
-    <div class="chart-box">
-      <h3>Fallacies looked persuasive, until we controlled for length</h3>
-      <div class="chart" data-chart="fallacies"></div>
-      <p class="note">Evan’s fallacy classifier on comments from the same posts. Longer comments contain more of everything, fallacies included.</p>
-    </div>
-  </div>
-  <aside class="notes">Raw, every fallacy type goes with about 1.6–2× higher odds of a delta. Compare comments in the same post at the same length and every odds ratio is about 1. The flags were measuring length.</aside>
-</section>
-
-<!-- 13 · Length matching -->
-<section class="slide" aria-label="Length matching">
-  <div class="slide-head">
-    <p class="eyebrow">Controlling for length</p>
-    <h2>Match the lengths and most of the edge disappears, except for links</h2>
-  </div>
-  <div class="view-body live" data-live="seesaw" data-data="dots"><p class="loading">Loading…</p></div>
-  <aside class="notes">Start with “Longer reply” and drag the limit down to 30 words: 63% falls to about 52%. Then switch to “Reply with a link”: it stays near 66%. “Reply with numbers” drops to a coin flip, like length.</aside>
-</section>
-
-<!-- 14 · Links, hedges, causal -->
+<!-- Links, hedges, causal (word-count features) -->
 <section class="slide" aria-label="Links, hedging and causal language">
   <div class="slide-head">
-    <p class="eyebrow">Argument features, adjusted for length and time</p>
+    <p class="eyebrow">Beyond length: simple word features, adjusted for length and time</p>
     <h2>Links help a little; hedging and causal words don’t</h2>
   </div>
   <div class="slide-body cols-wide">
@@ -1185,13 +1226,13 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
     </div>
     <div class="stat-grid">
       <div class="stat"><div class="num">66%</div><p>of pairs within 30 words went to the reply with a link, vs. 52% to the longer reply</p></div>
-      <div class="stat"><p>Evan’s comment-level model agrees: citing a source raises the odds 1.13× per SD; hedges 1.03× (not significant).</p></div>
+      <div class="stat"><p>A comment-level model agrees: citing a source raises the odds 1.13× per SD; hedges 1.03× (not significant).</p></div>
     </div>
   </div>
   <aside class="notes">Small but real for links. Hedges are flat. “Because / therefore” words lean slightly negative once length is held fixed, possibly because they pad a reply without adding new content.</aside>
 </section>
 
-<!-- 15 · Semantic differences after controlling -->
+<!-- Semantic differences after controlling -->
 <section class="slide" aria-label="Semantic differences after controls">
   <div class="slide-head">
     <p class="eyebrow">When we control for length and time…</p>
@@ -1209,6 +1250,155 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
     </div>
   </div>
   <aside class="notes">This is the interesting “yes.” Replies that restate the post’s own wording win less often; replies that bring a new angle win more. A slightly more positive tone also helps. The gains are small, and the features were chosen on the training pairs, so treat this as exploratory until it is checked on held-out data.</aside>
+</section>
+
+<!-- Model-extracted semantic features: fallacies -->
+<section class="slide" aria-label="Semantic features">
+  <div class="slide-head">
+    <p class="eyebrow">Semantic features, extracted by a model</p>
+    <h2>A fallacy model’s tags looked persuasive, until we controlled for length</h2>
+  </div>
+  <div class="slide-body cols-2">
+    <div class="stat-grid">
+      <div class="stat"><div class="num">8</div><p>fallacy types, tagged in every 3-sentence window by a fine-tuned DeBERTa model</p></div>
+      <div class="stat"><div class="num">0.57</div><p>AUC from 18 argument features with length and timing removed: fallacies, hedges, sources, analogies, numbers, moral words</p></div>
+    </div>
+    <div class="chart-box">
+      <h3>Odds of a delta when a comment contains each fallacy</h3>
+      <div class="chart" data-chart="fallacies"></div>
+      <p class="note">Trained on 13,856 labeled comments; applied to comments from the same posts. Longer comments contain more of everything, fallacies included.</p>
+    </div>
+  </div>
+  <aside class="notes">Raw, every fallacy type goes with about 1.6–2× higher odds of a delta. Compare comments in the same post at the same length and every odds ratio is about 1. The flags were measuring length.</aside>
+</section>
+
+<!-- LLM · Overview -->
+<section class="slide llm-slide" aria-label="LLM investigation overview">
+  <div class="slide-head">
+    <p class="eyebrow">Next step: a large language model</p>
+    <h2>Does an LLM see more than our features do?</h2>
+  </div>
+  <div class="slide-body llm-body">
+    <ol class="llm-steps">
+      <li><b>Predict.</b> Run every reply through Qwen2.5-1.5B, as-is and fine-tuned on deltas.</li>
+      <li><b>Capture.</b> Save the model’s internal representation of each reply at several layers.</li>
+      <li><b>Compare.</b> Test which interpretable features those layers encode, from syntax to semantics.</li>
+      <li><b>Score.</b> Measure how well each approach ranks delta winners (AUROC).</li>
+    </ol>
+    <div class="llm-results fragment">
+      <h3>Ranking delta winners once length and timing are removed</h3>
+      <table class="llm-table">
+        <thead><tr><th></th><th>AUROC</th></tr></thead>
+        <tbody>
+          <tr><td>Interpretable features</td><td>0.52</td></tr>
+          <tr><td>LLM</td><td>0.56</td></tr>
+          <tr><td>LLM, fine-tuned</td><td>0.57</td></tr>
+          <tr class="chance"><td>Chance</td><td>0.50</td></tr>
+        </tbody>
+      </table>
+      <p class="llm-takeaway">Neither LLM does meaningfully better. All three sit near chance.</p>
+      <p class="note">3,340 held-out comments, layer 20; compared within each thread, with length, timing and reply depth regressed out. With length and timing left in: features 0.70, LLM 0.67, fine-tuned 0.67.</p>
+    </div>
+  </div>
+</section>
+
+<!-- LLM · Where concepts live -->
+<section class="slide probe-slide" aria-label="Where named features live inside the LLM">
+  <div class="slide-head">
+    <p class="eyebrow">Inside the LLM</p>
+    <h2>Simple features are easy to find; complex ones are faint</h2>
+  </div>
+  <div class="slide-body probe-body">
+    <div class="chart-box">
+      <table class="probe-heat">
+        <thead><tr><th></th><th>4</th><th>8</th><th>12</th><th>16</th><th>20</th><th>24</th><th>28</th><th>best</th></tr>
+          <tr class="axis-label"><th></th><th colspan="7">LLM layer (early → late)</th><th></th></tr></thead>
+        <tbody>
+          <tr class="grp"><th colspan="9">Simple: words and syntax</th></tr>
+          <tr><th scope="row">Word length</th><td style="--v:96%" class="dark" title="Word length, layer 4: R² 0.96"><span class="best" aria-hidden="true">▲</span></td><td style="--v:93%" class="dark" title="Word length, layer 8: R² 0.93"></td><td style="--v:91%" class="dark" title="Word length, layer 12: R² 0.91"></td><td style="--v:90%" class="dark" title="Word length, layer 16: R² 0.90"></td><td style="--v:89%" class="dark" title="Word length, layer 20: R² 0.89"></td><td style="--v:87%" class="dark" title="Word length, layer 24: R² 0.87"></td><td style="--v:80%" class="dark" title="Word length, layer 28: R² 0.80"></td><td class="bestv">0.96</td></tr>
+          <tr><th scope="row">“I”</th><td style="--v:94%" class="dark" title="“I”, layer 4: R² 0.94"><span class="best" aria-hidden="true">▲</span></td><td style="--v:92%" class="dark" title="“I”, layer 8: R² 0.92"></td><td style="--v:91%" class="dark" title="“I”, layer 12: R² 0.91"></td><td style="--v:89%" class="dark" title="“I”, layer 16: R² 0.89"></td><td style="--v:90%" class="dark" title="“I”, layer 20: R² 0.90"></td><td style="--v:92%" class="dark" title="“I”, layer 24: R² 0.92"></td><td style="--v:89%" class="dark" title="“I”, layer 28: R² 0.89"></td><td class="bestv">0.94</td></tr>
+          <tr><th scope="row">“You”</th><td style="--v:94%" class="dark" title="“You”, layer 4: R² 0.94"><span class="best" aria-hidden="true">▲</span></td><td style="--v:91%" class="dark" title="“You”, layer 8: R² 0.91"></td><td style="--v:90%" class="dark" title="“You”, layer 12: R² 0.90"></td><td style="--v:88%" class="dark" title="“You”, layer 16: R² 0.88"></td><td style="--v:89%" class="dark" title="“You”, layer 20: R² 0.89"></td><td style="--v:90%" class="dark" title="“You”, layer 24: R² 0.90"></td><td style="--v:85%" class="dark" title="“You”, layer 28: R² 0.85"></td><td class="bestv">0.94</td></tr>
+          <tr><th scope="row">Negations</th><td style="--v:88%" class="dark" title="Negations, layer 4: R² 0.88"><span class="best" aria-hidden="true">▲</span></td><td style="--v:84%" class="dark" title="Negations, layer 8: R² 0.84"></td><td style="--v:81%" class="dark" title="Negations, layer 12: R² 0.81"></td><td style="--v:80%" class="dark" title="Negations, layer 16: R² 0.80"></td><td style="--v:82%" class="dark" title="Negations, layer 20: R² 0.82"></td><td style="--v:78%" class="dark" title="Negations, layer 24: R² 0.78"></td><td style="--v:73%" class="dark" title="Negations, layer 28: R² 0.73"></td><td class="bestv">0.88</td></tr>
+          <tr><th scope="row">Question marks</th><td style="--v:84%" class="dark" title="Question marks, layer 4: R² 0.84"><span class="best" aria-hidden="true">▲</span></td><td style="--v:81%" class="dark" title="Question marks, layer 8: R² 0.81"></td><td style="--v:79%" class="dark" title="Question marks, layer 12: R² 0.79"></td><td style="--v:76%" class="dark" title="Question marks, layer 16: R² 0.76"></td><td style="--v:79%" class="dark" title="Question marks, layer 20: R² 0.79"></td><td style="--v:76%" class="dark" title="Question marks, layer 24: R² 0.76"></td><td style="--v:72%" class="dark" title="Question marks, layer 28: R² 0.72"></td><td class="bestv">0.84</td></tr>
+          <tr><th scope="row">Sentence length</th><td style="--v:83%" class="dark" title="Sentence length, layer 4: R² 0.83"><span class="best" aria-hidden="true">▲</span></td><td style="--v:80%" class="dark" title="Sentence length, layer 8: R² 0.80"></td><td style="--v:78%" class="dark" title="Sentence length, layer 12: R² 0.78"></td><td style="--v:79%" class="dark" title="Sentence length, layer 16: R² 0.79"></td><td style="--v:77%" class="dark" title="Sentence length, layer 20: R² 0.77"></td><td style="--v:73%" class="dark" title="Sentence length, layer 24: R² 0.73"></td><td style="--v:68%" class="dark" title="Sentence length, layer 28: R² 0.68"></td><td class="bestv">0.83</td></tr>
+          <tr class="grp"><th colspan="9">Complex: argument and tone</th></tr>
+          <tr><th scope="row">Appeal to logic</th><td style="--v:49%" class="" title="Appeal to logic, layer 4: R² 0.49"></td><td style="--v:52%" class="" title="Appeal to logic, layer 8: R² 0.52"></td><td style="--v:54%" class="" title="Appeal to logic, layer 12: R² 0.54"></td><td style="--v:54%" class="" title="Appeal to logic, layer 16: R² 0.54"><span class="best" aria-hidden="true">▲</span></td><td style="--v:53%" class="" title="Appeal to logic, layer 20: R² 0.53"></td><td style="--v:51%" class="" title="Appeal to logic, layer 24: R² 0.51"></td><td style="--v:50%" class="" title="Appeal to logic, layer 28: R² 0.50"></td><td class="bestv">0.54</td></tr>
+          <tr><th scope="row">Appeal to emotion</th><td style="--v:46%" class="" title="Appeal to emotion, layer 4: R² 0.46"></td><td style="--v:50%" class="" title="Appeal to emotion, layer 8: R² 0.50"></td><td style="--v:51%" class="" title="Appeal to emotion, layer 12: R² 0.51"><span class="best" aria-hidden="true">▲</span></td><td style="--v:50%" class="" title="Appeal to emotion, layer 16: R² 0.50"></td><td style="--v:51%" class="" title="Appeal to emotion, layer 20: R² 0.51"></td><td style="--v:50%" class="" title="Appeal to emotion, layer 24: R² 0.50"></td><td style="--v:48%" class="" title="Appeal to emotion, layer 28: R² 0.48"></td><td class="bestv">0.51</td></tr>
+          <tr><th scope="row">Politeness score</th><td style="--v:48%" class="" title="Politeness score, layer 4: R² 0.48"></td><td style="--v:47%" class="" title="Politeness score, layer 8: R² 0.47"></td><td style="--v:48%" class="" title="Politeness score, layer 12: R² 0.48"><span class="best" aria-hidden="true">▲</span></td><td style="--v:48%" class="" title="Politeness score, layer 16: R² 0.48"></td><td style="--v:48%" class="" title="Politeness score, layer 20: R² 0.48"></td><td style="--v:45%" class="" title="Politeness score, layer 24: R² 0.45"></td><td style="--v:43%" class="" title="Politeness score, layer 28: R² 0.43"></td><td class="bestv">0.48</td></tr>
+          <tr><th scope="row">Toxicity</th><td style="--v:47%" class="" title="Toxicity, layer 4: R² 0.47"><span class="best" aria-hidden="true">▲</span></td><td style="--v:46%" class="" title="Toxicity, layer 8: R² 0.46"></td><td style="--v:40%" class="" title="Toxicity, layer 12: R² 0.40"></td><td style="--v:37%" class="" title="Toxicity, layer 16: R² 0.37"></td><td style="--v:39%" class="" title="Toxicity, layer 20: R² 0.39"></td><td style="--v:40%" class="" title="Toxicity, layer 24: R² 0.40"></td><td style="--v:46%" class="" title="Toxicity, layer 28: R² 0.46"></td><td class="bestv">0.47</td></tr>
+          <tr><th scope="row">Fallacy: false dilemma</th><td style="--v:23%" class="" title="Fallacy: false dilemma, layer 4: R² 0.23"></td><td style="--v:25%" class="" title="Fallacy: false dilemma, layer 8: R² 0.25"></td><td style="--v:35%" class="" title="Fallacy: false dilemma, layer 12: R² 0.35"></td><td style="--v:36%" class="" title="Fallacy: false dilemma, layer 16: R² 0.36"></td><td style="--v:36%" class="" title="Fallacy: false dilemma, layer 20: R² 0.36"><span class="best" aria-hidden="true">▲</span></td><td style="--v:28%" class="" title="Fallacy: false dilemma, layer 24: R² 0.28"></td><td style="--v:23%" class="" title="Fallacy: false dilemma, layer 28: R² 0.23"></td><td class="bestv">0.36</td></tr>
+          <tr><th scope="row">Fallacy: hasty generalization</th><td style="--v:23%" class="" title="Fallacy: hasty generalization, layer 4: R² 0.23"></td><td style="--v:29%" class="" title="Fallacy: hasty generalization, layer 8: R² 0.29"></td><td style="--v:35%" class="" title="Fallacy: hasty generalization, layer 12: R² 0.35"></td><td style="--v:36%" class="" title="Fallacy: hasty generalization, layer 16: R² 0.36"><span class="best" aria-hidden="true">▲</span></td><td style="--v:35%" class="" title="Fallacy: hasty generalization, layer 20: R² 0.35"></td><td style="--v:29%" class="" title="Fallacy: hasty generalization, layer 24: R² 0.29"></td><td style="--v:26%" class="" title="Fallacy: hasty generalization, layer 28: R² 0.26"></td><td class="bestv">0.36</td></tr>
+          <tr><th scope="row">Fallacy: slippery slope</th><td style="--v:21%" class="" title="Fallacy: slippery slope, layer 4: R² 0.21"></td><td style="--v:22%" class="" title="Fallacy: slippery slope, layer 8: R² 0.22"></td><td style="--v:31%" class="" title="Fallacy: slippery slope, layer 12: R² 0.31"></td><td style="--v:34%" class="" title="Fallacy: slippery slope, layer 16: R² 0.34"><span class="best" aria-hidden="true">▲</span></td><td style="--v:33%" class="" title="Fallacy: slippery slope, layer 20: R² 0.33"></td><td style="--v:28%" class="" title="Fallacy: slippery slope, layer 24: R² 0.28"></td><td style="--v:26%" class="" title="Fallacy: slippery slope, layer 28: R² 0.26"></td><td class="bestv">0.34</td></tr>
+          <tr><th scope="row">Appeal to credibility</th><td style="--v:28%" class="" title="Appeal to credibility, layer 4: R² 0.28"></td><td style="--v:30%" class="" title="Appeal to credibility, layer 8: R² 0.30"></td><td style="--v:33%" class="" title="Appeal to credibility, layer 12: R² 0.33"><span class="best" aria-hidden="true">▲</span></td><td style="--v:32%" class="" title="Appeal to credibility, layer 16: R² 0.32"></td><td style="--v:32%" class="" title="Appeal to credibility, layer 20: R² 0.32"></td><td style="--v:30%" class="" title="Appeal to credibility, layer 24: R² 0.30"></td><td style="--v:30%" class="" title="Appeal to credibility, layer 28: R² 0.30"></td><td class="bestv">0.33</td></tr>
+          <tr class="grp"><th colspan="9">Sanity check: not in the text</th></tr>
+          <tr><th scope="row">Time since post</th><td style="--v:4%" class="" title="Time since post, layer 4: R² 0.04"></td><td style="--v:5%" class="" title="Time since post, layer 8: R² 0.05"></td><td style="--v:5%" class="" title="Time since post, layer 12: R² 0.05"></td><td style="--v:6%" class="" title="Time since post, layer 16: R² 0.06"></td><td style="--v:6%" class="" title="Time since post, layer 20: R² 0.06"><span class="best" aria-hidden="true">▲</span></td><td style="--v:4%" class="" title="Time since post, layer 24: R² 0.04"></td><td style="--v:4%" class="" title="Time since post, layer 28: R² 0.04"></td><td class="bestv">0.06</td></tr>
+        </tbody>
+      </table>
+      <div class="probe-legend"><span>R² 0</span><span class="ramp"><i style="--v:0%"></i><i style="--v:20%"></i><i style="--v:40%"></i><i style="--v:60%"></i><i style="--v:80%"></i><i style="--v:100%"></i></span><span>1</span><span class="best">▲</span><span>best layer</span></div>
+    </div>
+    <ul class="probe-points">
+      <li><b>Simple features</b> are almost perfectly readable, already in the earliest layers.</li>
+      <li><b>Complex features</b> are only partly readable, with no single layer where they live.</li>
+      <li><b>Time since the post</b> isn’t in the text, and the LLM doesn’t encode it: a sanity check.</li>
+    </ul>
+  </div>
+  <p class="slide-source">R²: how much of each feature a linear probe recovers from that layer (0 = none, 1 = all). 16,696 comments, cross-validated by post. 15 of 57 features shown.</p>
+</section>
+
+<!-- LLM · Principal components -->
+<section class="slide pc-slide" aria-label="The LLM's main directions in named features">
+  <div class="slide-head">
+    <p class="eyebrow">Inside the LLM</p>
+    <h2>Do the LLM’s main directions line up with our named features?</h2>
+  </div>
+  <div class="slide-body pc-body">
+      <svg class="pc-graph" viewBox="0 0 1400 750" role="img" aria-label="Named features linked to the LLM's top four principal components">
+        <path class="neg" d="M346,115.0 C603.0,115.0 603.0,380.7 860,380.7" stroke-width="1.7"><title>Negative words ↔ PC3: r = -0.21</title></path>
+        <path class="pos" d="M346,343.0 C603.0,343.0 603.0,279.5 860,279.5" stroke-width="1.9"><title>“We” ↔ PC2: r = +0.21</title></path>
+        <path class="neg" d="M346,115.0 C603.0,115.0 603.0,95.5 860,95.5" stroke-width="1.9"><title>Negative words ↔ PC1: r = -0.21</title></path>
+        <path class="neg" d="M346,381.0 C603.0,381.0 603.0,289.0 860,289.0" stroke-width="2.3"><title>Toxicity ↔ PC2: r = -0.22</title></path>
+        <path class="neg" d="M346,419.0 C603.0,419.0 603.0,136.0 860,136.0" stroke-width="2.3"><title>“You” ↔ PC1: r = -0.22</title></path>
+        <path class="neg" d="M346,419.0 C603.0,419.0 603.0,298.5 860,298.5" stroke-width="3.2"><title>“You” ↔ PC2: r = -0.25</title></path>
+        <path class="neg" d="M346,571.0 C603.0,571.0 603.0,463.5 860,463.5" stroke-width="3.3"><title>Fallacy: false dilemma ↔ PC3: r = -0.25</title></path>
+        <path class="pos" d="M346,647.0 C603.0,647.0 603.0,609.5 860,609.5" stroke-width="3.5"><title>Length (words) ↔ PC4: r = +0.25</title></path>
+        <path class="neg" d="M346,153.0 C603.0,153.0 603.0,105.0 860,105.0" stroke-width="3.6"><title>Inline “quotes” ↔ PC1: r = -0.25</title></path>
+        <path class="neg" d="M346,457.0 C603.0,457.0 603.0,435.0 860,435.0" stroke-width="3.8"><title>Appeal to emotion ↔ PC3: r = -0.26</title></path>
+        <path class="neg" d="M346,609.0 C603.0,609.0 603.0,473.0 860,473.0" stroke-width="4.5"><title>Fallacy: slippery slope ↔ PC3: r = -0.27</title></path>
+        <path class="pos" d="M346,533.0 C603.0,533.0 603.0,454.0 860,454.0" stroke-width="4.7"><title>Cites a source ↔ PC3: r = +0.28</title></path>
+        <path class="pos" d="M346,77.0 C603.0,77.0 603.0,86.0 860,86.0" stroke-width="5.8"><title>Numbers ↔ PC1: r = +0.30</title></path>
+        <path class="neg" d="M346,191.0 C603.0,191.0 603.0,114.5 860,114.5" stroke-width="8.1"><title>Negations ↔ PC1: r = -0.34</title></path>
+        <path class="neg" d="M346,457.0 C603.0,457.0 603.0,305.3 860,305.3" stroke-width="9.3"><title>Appeal to emotion ↔ PC2: r = -0.36</title></path>
+        <path class="pos" d="M346,39.0 C603.0,39.0 603.0,76.5 860,76.5" stroke-width="11.0"><title>Politeness score ↔ PC1: r = +0.39</title></path>
+        <path class="neg" d="M346,229.0 C603.0,229.0 603.0,124.0 860,124.0" stroke-width="12.1"><title>Impoliteness (model) ↔ PC1: r = -0.41</title></path>
+        <path class="pos" d="M346,305.0 C603.0,305.0 603.0,270.0 860,270.0" stroke-width="13.9"><title>Word length ↔ PC2: r = +0.44</title></path>
+        <path class="pos" d="M346,267.0 C603.0,267.0 603.0,260.5 860,260.5" stroke-width="17.4"><title>Appeal to logic ↔ PC2: r = +0.49</title></path>
+        <path class="neg" d="M346,495.0 C603.0,495.0 603.0,305.3 860,305.3" stroke-width="17.4"><title>“I” ↔ PC2: r = -0.49</title></path>
+        <text class="feat" x="330" y="46.0" text-anchor="end">Politeness score</text><circle cx="346" cy="39.0" r="4"/>
+        <text class="feat" x="330" y="84.0" text-anchor="end">Numbers</text><circle cx="346" cy="77.0" r="4"/>
+        <text class="feat" x="330" y="122.0" text-anchor="end">Negative words</text><circle cx="346" cy="115.0" r="4"/>
+        <text class="feat" x="330" y="160.0" text-anchor="end">Inline “quotes”</text><circle cx="346" cy="153.0" r="4"/>
+        <text class="feat" x="330" y="198.0" text-anchor="end">Negations</text><circle cx="346" cy="191.0" r="4"/>
+        <text class="feat" x="330" y="236.0" text-anchor="end">Impoliteness (model)</text><circle cx="346" cy="229.0" r="4"/>
+        <text class="feat" x="330" y="274.0" text-anchor="end">Appeal to logic</text><circle cx="346" cy="267.0" r="4"/>
+        <text class="feat" x="330" y="312.0" text-anchor="end">Word length</text><circle cx="346" cy="305.0" r="4"/>
+        <text class="feat" x="330" y="350.0" text-anchor="end">“We”</text><circle cx="346" cy="343.0" r="4"/>
+        <text class="feat" x="330" y="388.0" text-anchor="end">Toxicity</text><circle cx="346" cy="381.0" r="4"/>
+        <text class="feat" x="330" y="426.0" text-anchor="end">“You”</text><circle cx="346" cy="419.0" r="4"/>
+        <text class="feat" x="330" y="464.0" text-anchor="end">Appeal to emotion</text><circle cx="346" cy="457.0" r="4"/>
+        <text class="feat" x="330" y="502.0" text-anchor="end">“I”</text><circle cx="346" cy="495.0" r="4"/>
+        <text class="feat" x="330" y="540.0" text-anchor="end">Cites a source</text><circle cx="346" cy="533.0" r="4"/>
+        <text class="feat" x="330" y="578.0" text-anchor="end">Fallacy: false dilemma</text><circle cx="346" cy="571.0" r="4"/>
+        <text class="feat" x="330" y="616.0" text-anchor="end">Fallacy: slippery slope</text><circle cx="346" cy="609.0" r="4"/>
+        <text class="feat" x="330" y="654.0" text-anchor="end">Length (words)</text><circle cx="346" cy="647.0" r="4"/>
+        <g class="pc-node"><rect x="860" y="20.0" width="530" height="138" rx="14"/><text class="pc-name" x="884" y="68.0">PC1</text><text class="pc-gloss" x="884" y="104.0">polite ↔ combative</text><text class="pc-meta" x="884" y="140.0">3.4% of all variance</text><text class="pc-pct" x="1366" y="86.0" text-anchor="end">47%</text><text class="pc-pct-label" x="1366" y="116.0" text-anchor="end">explained by</text><text class="pc-pct-label" x="1366" y="138.0" text-anchor="end">named features</text></g>
+        <g class="pc-node"><rect x="860" y="189.3" width="530" height="138" rx="14"/><text class="pc-name" x="884" y="237.3">PC2</text><text class="pc-gloss" x="884" y="273.3">analytical ↔ personal</text><text class="pc-meta" x="884" y="309.3">2.9% of all variance</text><text class="pc-pct" x="1366" y="255.3" text-anchor="end">59%</text><text class="pc-pct-label" x="1366" y="285.3" text-anchor="end">explained by</text><text class="pc-pct-label" x="1366" y="307.3" text-anchor="end">named features</text></g>
+        <g class="pc-node"><rect x="860" y="358.7" width="530" height="138" rx="14"/><text class="pc-name" x="884" y="406.7">PC3</text><text class="pc-gloss" x="884" y="442.7">sourced ↔ fallacy-laden</text><text class="pc-meta" x="884" y="478.7">2.5% of all variance</text><text class="pc-pct" x="1366" y="424.7" text-anchor="end">43%</text><text class="pc-pct-label" x="1366" y="454.7" text-anchor="end">explained by</text><text class="pc-pct-label" x="1366" y="476.7" text-anchor="end">named features</text></g>
+        <g class="pc-node"><rect x="860" y="528.0" width="530" height="138" rx="14"/><text class="pc-name" x="884" y="576.0">PC4</text><text class="pc-gloss" x="884" y="612.0">length &amp; sentiment</text><text class="pc-meta" x="884" y="648.0">2.1% of all variance</text><text class="pc-pct" x="1366" y="594.0" text-anchor="end">29%</text><text class="pc-pct-label" x="1366" y="624.0" text-anchor="end">explained by</text><text class="pc-pct-label" x="1366" y="646.0" text-anchor="end">named features</text></g>
+        <g class="more"><text class="dots" x="290" y="710" text-anchor="middle">⋮</text><text x="330" y="734" text-anchor="end">40 more features</text><text class="dots" x="1125.0" y="710" text-anchor="middle">⋮</text><text x="1125.0" y="734" text-anchor="middle">1,532 more PCs</text></g>
+      </svg>
+    <div class="pc-legend"><span><i class="pos"></i>rises along the PC</span><span><i class="neg"></i>falls along the PC</span><span class="pc-widths">|r| <svg viewBox="0 0 60 24" class="w"><line x1="2" x2="58" y1="12" y2="12" stroke-width="1.5"/></svg>0.2 <svg viewBox="0 0 60 24" class="w"><line x1="2" x2="58" y1="12" y2="12" stroke-width="8.7"/></svg>0.3 <svg viewBox="0 0 60 24" class="w"><line x1="2" x2="58" y1="12" y2="12" stroke-width="18.0"/></svg>0.5</span></div>
+  </div>
+  <p class="slide-source">Top 4 principal components of layer 20, all 16,696 comments. Lines: correlation across comments between a feature and the PC score, |r| ≥ 0.2. “Explained”: cross-validated R² of the PC from all 57 features.</p>
 </section>
 
 <!-- Argumentative features · extraction -->
