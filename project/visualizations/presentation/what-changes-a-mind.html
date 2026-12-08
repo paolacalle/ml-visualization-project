@@ -802,6 +802,11 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .pair-controls button:disabled { opacity: .52; cursor: default; }
 .deck-nav .count { font: 500 13px/1 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: center; }
 aside.notes { display: none; }
+/* bulleted speaker notes */
+aside.notes .np { margin: 0 0 .4em; }
+aside.notes .nh { margin: .7em 0 .15em; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .7; }
+aside.notes ul { margin: 0; padding-left: 1.2em; }
+aside.notes li { margin: .1em 0; }
 body.notes-on .slide aside.notes { display: block; position: absolute; left: var(--gutter); right: var(--gutter); bottom: clamp(52px, 8vh, 96px); z-index: 15;
   max-height: 34vh; overflow: auto; padding: 14px 18px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 16px; line-height: 1.5; box-shadow: 0 8px 30px rgb(0 0 0 / 0.25); }
 @media (prefers-reduced-motion: reduce) { .fragment { transition: none; } .reveal-item { animation: none; } }
@@ -1269,7 +1274,13 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
       <p class="note">Trained on 13,856 labeled comments; applied to comments from the same posts. Longer comments contain more of everything, fallacies included.</p>
     </div>
   </div>
-  <aside class="notes">Raw, every fallacy type goes with about 1.6–2× higher odds of a delta. Compare comments in the same post at the same length and every odds ratio is about 1. The flags were measuring length.</aside>
+  <aside class="notes">
+    <p class="np"><b>We tried “easy” counted features. Next step up: features a model extracts. Test case: logical fallacies. Result: length is still king.</b></p>
+    <p class="nh">What we built</p><ul><li>Fine-tuned DeBERTa-v3 (a small transformer) to tag 8 informal fallacies (authority, majority, nature, tradition, worse problems, false dilemma, hasty generalization, slippery slope) or “none”.</li><li>Trained on 13,856 labeled comments: a news-comment dataset (CoCoLoFa) plus Reddit comments other users called fallacious (Sahai et al. 2021).</li><li>Test set: 81% accuracy, macro-F1 0.77 (0.60 on the Reddit part).</li><li>Ran it on every 3-sentence window of ~41k CMV comments; a comment is flagged if any window scores ≥ 0.5.</li></ul>
+    <p class="nh">The chart (gray = raw, black = adjusted)</p><ul><li>Raw: every fallacy goes with 1.6–2× higher odds of a delta. Looks like fallacies persuade.</li><li>Compare comments in the same post at the same length: every one is ~1×.</li><li>Why: long comments contain more of everything. Longest quarter: 62% flagged; shortest: 18%.</li><li>0.57 = all 18 argument features together, once length and time are removed.</li></ul>
+    <p class="nh">If asked</p><ul><li>“Is the model just bad?” Noisy tags pull odds toward 1, so this rules out big effects of the tags, not of fallacies themselves. Same result at thresholds 0.7 and 0.9.</li><li>It over-flags: 38% of CMV comments get at least one tag.</li></ul>
+    <p class="nh">Transition</p><ul><li>Hand-picked or model-extracted, length wins. So skip the picking: let an LLM read the whole reply.</li></ul>
+  </aside>
 </section>
 
 <!-- LLM · Overview -->
@@ -1300,6 +1311,12 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
       <p class="note">3,340 held-out comments, layer 20; compared within each thread, with length, timing and reply depth regressed out. With length and timing left in: features 0.70, LLM 0.67, fine-tuned 0.67.</p>
     </div>
   </div>
+  <aside class="notes">
+    <p class="np"><b>Go all the way: give the LLM the whole reply. Same result. So reframe: does the LLM fail the way we do, or is the answer just not in the text?</b></p>
+    <p class="nh">Walk the 4 steps</p><ul><li>Predict: Qwen2.5-1.5B, open-source and small enough for a laptop. Two versions: as-is (frozen), and fine-tuned to predict deltas (LoRA, ~2 h on a laptop GPU).</li><li>Capture: average the model’s hidden state over the reply’s tokens at layers 4, 8, …, 28 → 1,536 numbers per layer. (Skipped the first token: an “attention sink” ~300× larger that mostly tracks length.)</li><li>Compare: can a simple linear formula recover each of 57 named features from those numbers? (Next slide.)</li><li>Score: a linear classifier on the 1,536 numbers → AUROC.</li><li>Data: 16,696 replies over 100 words from 3,999 posts; every delta winner plus up to 5 non-winners from the same post. Cross-validated by post.</li></ul>
+    <p class="nh">[Click] the table</p><ul><li>With length and time left in: features 0.70, LLM 0.67. The LLM is worse than our handful of features.</li><li>Removed: everything near chance. LLM 0.56 vs features 0.52, a little more but not meaningful. Fine-tuning adds +0.004 (interval includes 0).</li><li>Reframe: since the LLM doesn’t win either, use it as a lens. What does it see in these replies, and is it what we see?</li></ul>
+    <p class="nh">If asked</p><ul><li>AUROC: chance a random winner ranks above a random non-winner. Fine with imbalance (29% winners in this sample).</li><li>“Removed”: compare within the same thread, and regress out length, time since post and reply depth.</li><li>One fine-tuning fold only: ~2 h per fold; one fold gives 3,340 held-out replies, and all three are scored on the same ones.</li><li>“Bigger model?” Possible, but the fine-tuned one also lands at ~0.57, and the label itself is noisy.</li></ul>
+  </aside>
 </section>
 
 <!-- LLM · Where concepts live -->
@@ -1343,6 +1360,13 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
     </ul>
   </div>
   <p class="slide-source">R²: how much of each feature a linear probe recovers from that layer (0 = none, 1 = all). 16,696 comments, cross-validated by post. 15 of 57 features shown.</p>
+  <aside class="notes">
+    <p class="np"><b>It doesn’t fail in exactly our way. It shares our simple features strongly, our complex ones only partly, and uses things we haven’t named.</b></p>
+    <p class="nh">How to read it</p><ul><li>Row = named feature. Column = layer, early → late (28 layers; every 4th shown).</li><li>Cell = R² of a linear probe: share of the feature recoverable from that layer. Darker = more. ▲ = best layer.</li></ul>
+    <p class="nh">Talking points</p><ul><li>Simple (word length, “I”, “you”, negations, question marks): R² 0.83–0.96, best at layer 4. The model has these almost immediately.</li><li>Complex (appeals to logic/emotion, politeness, toxicity, fallacies): 0.33–0.54, and the best layer varies (4 to 20). No single place.</li><li>Time since post: 0.06. Not in the text, so not in the model. Sanity check that probes don’t find signal everywhere.</li></ul>
+    <p class="nh">Shares vs. doesn’t (the narrative)</p><ul><li>Our 57 features explain 60% of the LLM’s own delta prediction (raw), 27% after removing length, time and thread. ~¾ of its controlled signal is unnamed.</li><li>Where it overlaps, it agrees with us: features that raise the LLM’s score are the ones linked to winning (r = 0.91 across features).</li></ul>
+    <p class="nh">If asked</p><ul><li>Complex features are scored by other models (politeness, toxicity, fallacy), so they’re noisy themselves, which caps R².</li><li>Linear probes only; nonlinear ones might find more.</li><li>This is raw data. The controlled version shows the same pattern with lower values.</li></ul>
+  </aside>
 </section>
 
 <!-- LLM · Principal components -->
@@ -1399,6 +1423,14 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
     <div class="pc-legend"><span><i class="pos"></i>rises along the PC</span><span><i class="neg"></i>falls along the PC</span><span class="pc-widths">|r| <svg viewBox="0 0 60 24" class="w"><line x1="2" x2="58" y1="12" y2="12" stroke-width="1.5"/></svg>0.2 <svg viewBox="0 0 60 24" class="w"><line x1="2" x2="58" y1="12" y2="12" stroke-width="8.7"/></svg>0.3 <svg viewBox="0 0 60 24" class="w"><line x1="2" x2="58" y1="12" y2="12" stroke-width="18.0"/></svg>0.5</span></div>
   </div>
   <p class="slide-source">Top 4 principal components of layer 20, all 16,696 comments. Lines: correlation across comments between a feature and the PC score, |r| ≥ 0.2. “Explained”: cross-validated R² of the PC from all 57 features.</p>
+  <aside class="notes">
+    <p class="np"><b>Flip it: start from the LLM’s own main axes of variation and ask how much of each we can name.</b></p>
+    <p class="nh">How it was made</p><ul><li>PCA of the layer-20 representation (1,536 dims) over 16,696 replies. PC1 = direction replies differ most, and so on.</li><li>Lines: correlation across replies between a feature and the PC score, |r| ≥ 0.2. Thicker = stronger; teal rises, purple falls.</li><li>Big % = cross-validated R² of predicting the PC from all 57 features.</li></ul>
+    <p class="nh">Read the four</p><ul><li>PC1 polite ↔ combative: politeness +0.39 vs impoliteness −0.41, negations −0.34.</li><li>PC2 analytical ↔ personal: appeal to logic +0.49, word length +0.44 vs “I” −0.49, emotion −0.36.</li><li>PC3 sourced ↔ fallacy-laden: cites a source +0.28 vs slippery slope −0.27, emotion −0.26.</li><li>PC4 length & sentiment: only 29% nameable. Nameability drops as you go down.</li></ul>
+    <p class="nh">Key points</p><ul><li>About half of each top direction is nameable (43–59%); the rest we have no name for.</li><li>Its main axes are tone and style, not what wins. PC1–3 barely predict deltas (AUROC 0.53–0.54). The one that does a bit (0.57) is PC4, the length one. Length again.</li><li>Scale: these 4 PCs are ~11% of all variance; all 57 features explain ~13% of an average dimension. Most of the representation is unnamed.</li></ul>
+    <p class="nh">Close (the big picture)</p><ul><li>Length and timing set a strong baseline. Counted features, model-extracted features and a full LLM all fail to get much past it.</li><li>Likely the task, not the tools: a delta is one person’s decision (their mood, how many replies they read, what they half-believed already). Much of that isn’t in the text.</li></ul>
+    <p class="nh">If asked</p><ul><li>Controlled version: 26–39% explained instead of 29–59%.</li><li>PC signs are arbitrary; the pole names are our interpretation.</li><li>Fine-tuned model: its top direction at the last layer becomes length / word length / paragraphs / sources and predicts deltas at 0.65 raw. Fine-tuning pulls length back up.</li></ul>
+  </aside>
 </section>
 
 <!-- Argumentative features · extraction -->

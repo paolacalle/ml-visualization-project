@@ -500,6 +500,11 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .pair-controls button:disabled { opacity: .52; cursor: default; }
 .deck-nav .count { font: 500 13px/1 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: center; }
 aside.notes { display: none; }
+/* bulleted speaker notes */
+aside.notes .np { margin: 0 0 .4em; }
+aside.notes .nh { margin: .7em 0 .15em; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .7; }
+aside.notes ul { margin: 0; padding-left: 1.2em; }
+aside.notes li { margin: .1em 0; }
 body.notes-on .slide aside.notes { display: block; position: absolute; left: var(--gutter); right: var(--gutter); bottom: clamp(52px, 8vh, 96px); z-index: 15;
   max-height: 34vh; overflow: auto; padding: 14px 18px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 16px; line-height: 1.5; box-shadow: 0 8px 30px rgb(0 0 0 / 0.25); }
 @media (prefers-reduced-motion: reduce) { .fragment { transition: none; } .reveal-item { animation: none; } }
