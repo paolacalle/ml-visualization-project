@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="css/gallery.css">
 <link rel="stylesheet" href="css/deck.css">
-<noscript><style>.deck:has(.pair-slide:target) > .slide:not(:target), .deck-nav, .deck-progress { display: none; }</style></noscript>
+<noscript><style>.deck:has(:is(.pair-slide, .pipeline-slide):target) > .slide:not(:target), .deck-nav, .deck-progress { display: none; }</style></noscript>
 <!-- body -->
 <div class="deck-progress" aria-hidden="true"><i></i></div>
 <main class="deck" id="deck">
@@ -155,37 +155,108 @@
   <aside class="notes">Use Next step to compare one candidate at a time, or Play to run the sequence automatically. Deck arrows still change slides. The example scores are illustrative. Both replies answer the same post and cover similar ground. A model that guesses at random gets 50%.</aside>
 </section>
 
-<!-- 5 · Data structure -->
-<section class="slide" aria-label="Data structure">
+<!-- 5 · Data engineering -->
+<section class="slide opening-slide pipeline-slide" id="5" aria-labelledby="pipeline-title">
   <div class="slide-head">
-    <p class="eyebrow">The data</p>
-    <h2>Discussions are nested trees, so Paola turned them into tables we can query</h2>
+    <p class="eyebrow">Data Engineering</p>
+    <h2 id="pipeline-title">Building a shared data foundation</h2>
+    <p class="lead">From raw Reddit discussions to structured, reusable model inputs.</p>
   </div>
-  <div class="slide-body">
-    <div class="pipeline">
-      <pre class="code-card" aria-label="Nested JSON for one discussion">{ <b>"name"</b>: "t3_…",
-  <b>"title"</b>: "CMV: …",
-  <b>"comments"</b>: [
-    { <span class="k">"name"</span>: "t1_…a",
-      <span class="k">"parent_id"</span>: "t3_…",
-      "author", "body", "created_utc" },
-    { <span class="k">"name"</span>: "t1_…b",
-      <span class="k">"parent_id"</span>: "t1_…a", … },
-    …  ] }</pre>
-      <div class="arrow" aria-hidden="true">→</div>
-      <div class="tables">
-        <div class="table-chip"><b>posts</b><span>name, title, author, created_utc</span></div>
-        <div class="table-chip"><b>comments</b><span>name, parent_id, author, created_utc</span></div>
-        <div class="table-chip"><b>pairs</b><span>pair_id, op_name, op_title</span></div>
-        <div class="table-chip"><b>arguments</b><span>pair_id, outcome, position</span></div>
-        <div class="table-chip"><b>threads</b><span>pair_id, outcome, ancestor</span></div>
-        <div class="table-chip"><b>text</b><span>titles and bodies, joined by ID</span></div>
+  <div class="data-pipeline">
+    <section class="pipeline-stage" aria-labelledby="pipeline-raw-title" data-pipeline-reveal="archive">
+      <h3 id="pipeline-raw-title">Raw archive</h3>
+      <pre class="code-card pipeline-json" aria-label="Abbreviated JSON for one discussion">{ <span class="json-key">"name"</span>: <mark data-pipeline-source="post_id">"t3_…"</mark>,
+  <span class="json-key">"title"</span>: <mark>"CMV: …"</mark>,
+  <span class="json-key">"comments"</span>: [
+    { <span class="json-key">"name"</span>: <mark>"t1_…a"</mark>,
+      <span class="json-key">"parent_id"</span>: <mark>"t3_…"</mark>,
+      <mark data-pipeline-source="body">"body"</mark>: "…",
+      <span class="json-key">"created_utc"</span>: <mark>1426800000</mark> },
+    { <span class="json-key">"name"</span>: "t1_…b",
+      <span class="json-key">"parent_id"</span>: <mark data-pipeline-source="parent_id">"t1_…a"</mark> }
+  ] }</pre>
+      <p class="note"><code>parent_id</code> points to the post or another comment.</p>
+    </section>
+
+    <svg class="pipeline-arrow" viewBox="0 0 32 20" aria-hidden="true">
+      <path d="M2 10H27M21 4l6 6-6 6"/>
+      <path class="pipeline-arrow-flow" d="M2 10H27M21 4l6 6-6 6" pathLength="1"/>
+    </svg>
+
+    <section class="pipeline-stage" aria-labelledby="pipeline-validation-title" data-pipeline-reveal="validation">
+      <h3 id="pipeline-validation-title">Extraction and validation</h3>
+      <ul class="pipeline-operations">
+        <li>Parse records</li>
+        <li>Extract metadata</li>
+        <li>Preserve identifiers</li>
+        <li>Validate structure</li>
+      </ul>
+      <div class="pipeline-parquet" data-pipeline-reveal="parquet">
+        <svg viewBox="0 0 42 48" aria-hidden="true">
+          <path d="M4 9v35h27M10 3h18l9 9v27H10zM28 3v9h9"/>
+          <path class="pipeline-check" d="m16 26 5 5 10-12"/>
+        </svg>
+        <div><strong>Validated Parquet</strong><p class="note">Metadata files</p></div>
       </div>
-    </div>
-    <div class="flow"><span>Raw archive</span><i>→</i><span>validated Parquet</span><i>→</i><span>shared PostgreSQL</span><i>+</i><span>separate text store</span></div>
+    </section>
+
+    <svg class="pipeline-arrow" viewBox="0 0 32 20" aria-hidden="true">
+      <path d="M2 10H27M21 4l6 6-6 6"/>
+      <path class="pipeline-arrow-flow" d="M2 10H27M21 4l6 6-6 6" pathLength="1"/>
+    </svg>
+
+    <section class="pipeline-stage" aria-labelledby="pipeline-storage-title" data-pipeline-reveal="storage">
+      <h3 id="pipeline-storage-title">Shared storage</h3>
+      <div class="pipeline-stores">
+        <div class="pipeline-store">
+          <h4>PostgreSQL</h4>
+          <ul class="pipeline-tables">
+            <li data-pipeline-target="post_id">Posts</li>
+            <li data-pipeline-target="parent_id">Comments</li>
+            <li>Pairs</li>
+            <li>Threads</li>
+          </ul>
+        </div>
+        <div class="pipeline-store" data-pipeline-target="body">
+          <h4>TextStore</h4>
+          <p>Titles and bodies</p>
+          <p class="note">Separate Parquet</p>
+        </div>
+      </div>
+      <div class="pipeline-derived">
+        <strong>Arguments</strong>
+        <p class="note">Opening replies from thread membership</p>
+      </div>
+      <p class="pipeline-join">Join text and metadata on post and comment IDs.</p>
+    </section>
+
+    <svg class="pipeline-arrow" viewBox="0 0 32 20" aria-hidden="true">
+      <path d="M2 10H27M21 4l6 6-6 6"/>
+      <path class="pipeline-arrow-flow" d="M2 10H27M21 4l6 6-6 6" pathLength="1"/>
+    </svg>
+
+    <section class="pipeline-stage" aria-labelledby="pipeline-input-title" data-pipeline-reveal="inputs">
+      <h3 id="pipeline-input-title">Model-ready inputs</h3>
+      <p class="note">Existing matched pairs from Tan et al.</p>
+      <div class="pipeline-context"><strong>Original post</strong><span>Title and body</span></div>
+      <div class="pipeline-replies">
+        <div class="pipeline-reply won" data-pipeline-reveal="winner"><strong>Reply A</strong><span>Won Δ</span></div>
+        <div class="pipeline-reply lost" data-pipeline-reveal="candidate"><strong>Reply B</strong><span>No Δ</span></div>
+      </div>
+      <p class="note" data-pipeline-reveal="reply-metadata">Each reply includes text, ID, and timestamp.</p>
+    </section>
+    <div class="pipeline-flight-layer" aria-hidden="true"></div>
   </div>
-  <p class="slide-source">Paola’s pipeline: project/database (ArchiveReader, MetadataRunner, ParquetDatabaseLoader, TextStore). Each comment points to its parent, so any reply chain can be rebuilt with a query.</p>
-  <aside class="notes">The raw files are one JSON object per discussion with every comment in a flat list that points to its parent. Paola’s pipeline maps those to relational tables, loads them into a shared PostgreSQL database, and keeps the full text in a separate store joined by IDs, so the team can query structure without loading every discussion.</aside>
+  <div class="pipeline-uses" data-pipeline-reveal="uses">
+    <strong>Feature extraction, modeling, and visualization</strong>
+    <span>Linguistic features · Embeddings · Argumentative features · Conversation structure</span>
+  </div>
+  <div class="pipeline-result">
+    <p data-pipeline-reveal="takeaway">One consistent data foundation for all experiments.</p>
+    <button type="button" data-pipeline-replay hidden>Replay pipeline</button>
+  </div>
+  <p class="note pipeline-source">Paola’s pipeline: project/database (ArchiveReader, MetadataRunner, ParquetDatabaseLoader, TextStore). Each comment points to its parent, so any reply chain can be rebuilt with a query.</p>
+  <aside class="notes">We validate Reddit IDs and parent links, then load metadata into PostgreSQL. Full text stays in separate Parquet files. Shared IDs let us retrieve Tan et al.’s existing matched pairs for all four approaches.</aside>
 </section>
 
 <!-- 6 · Thread growth
@@ -515,4 +586,5 @@
 <!-- argument protocol -->
 <script src="js/deck_argumentative.js"></script>
 <script src="js/deck_pair.js"></script>
+<script src="js/deck_pipeline.js"></script>
 <script src="js/deck.js"></script>
