@@ -1454,7 +1454,7 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
   <aside class="notes">We validate Reddit IDs and parent links, then load metadata into PostgreSQL. Full text stays in separate Parquet files. Shared IDs let us retrieve Tan et al.’s existing matched pairs for all four approaches.</aside>
 </section>
 
-<!-- Thread growth (hidden)
+<!-- Thread growth -->
 <section class="slide" aria-label="Thread growth">
   <div class="slide-head">
     <p class="eyebrow">Visualizing the data</p>
@@ -1462,7 +1462,7 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
   </div>
   <div class="view-body live" data-live="timelapse" data-data="threads"><p class="loading">Loading…</p></div>
   <aside class="notes">Press Play. The post is at the center; each ring outward is a reply to a reply. Dark dots are the OP. When the OP awards a delta, a blue line traces back to the post. This is the nested structure from the database slide, drawn.</aside>
-</section> -->
+</section>
 
 <!-- 6 · Poll -->
 <section class="slide opening-slide research-slide" id="6" aria-labelledby="poll-title">
@@ -1563,6 +1563,17 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
   <aside class="notes">George · 15 seconds. This is Evan’s comment-level logistic regression. Length and timing together get a ROC-AUC of 0.699. Adding the rest of these 20 features moves it to 0.705. This raises a more interesting question: are we missing information about the arguments themselves?</aside>
 </section>
 
+<!-- Length, step by step -->
+<section class="slide" aria-label="Length is the biggest predictor">
+  <div class="slide-head">
+    <p class="eyebrow">Visualizing the data</p>
+    <h2>Length is the single biggest predictor</h2>
+  </div>
+  <div class="view-body live" data-live="dots" data-data="dots" data-opts='{"stepper":true}'><p class="loading">Loading…</p></div>
+  <p class="hint">Press <kbd>→</kbd> to move through the six steps.</p>
+  <aside class="notes">Each dot is one opening reply (6,912). Step through: split by outcome, sort by length, then one dot per pair by how much longer the winner was (63% longer won), then only pairs within 50 words (53%), then timing (54% earlier won).</aside>
+</section>
+
 <!-- 9 · Research approach -->
 <section class="slide opening-slide research-slide approach-slide" id="9" aria-labelledby="approach-title" data-research-motion>
   <div class="slide-head">
@@ -1649,26 +1660,15 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
 Protocol detail: Evan’s comment-level logistic models and the latent ridge experiments use five post-grouped folds. Latent experiments report pooled and within-post ROC-AUC on comment scores. Selected linguistic and argumentative pairwise models also have an independent held-out evaluation. The equation shows a zero-intercept pairwise model.</aside>
 </section>
 
-<!-- Step by step (hidden) -->
-<!-- <section class="slide" aria-label="Length is the biggest predictor">
-  <div class="slide-head">
-    <p class="eyebrow">Visualizing the data</p>
-    <h2>Length is the single biggest predictor</h2>
-  </div>
-  <div class="view-body live" data-live="dots" data-data="dots" data-opts='{"stepper":true}'><p class="loading">Loading…</p></div>
-  <p class="hint">Press <kbd>→</kbd> to move through the six steps.</p>
-  <aside class="notes">Each dot is one opening reply (6,912). Step through: split by outcome, sort by length, then one dot per pair by how much longer the winner was (63% longer won), then only pairs within 50 words (53%), then timing (54% earlier won).</aside>
-</section> -->
-
-<!-- 12 · Length matching -->
-<!-- <section class="slide" aria-label="Length matching">
+<!-- Length matching -->
+<section class="slide" aria-label="Length matching">
   <div class="slide-head">
     <p class="eyebrow">Controlling for length</p>
     <h2>Match the lengths and most of the edge disappears, except for links</h2>
   </div>
   <div class="view-body live" data-live="seesaw" data-data="dots"><p class="loading">Loading…</p></div>
   <aside class="notes">Start with “Longer reply” and drag the limit down to 30 words: 63% falls to about 52%. Then switch to “Reply with a link”: it stays near 66%. “Reply with numbers” drops to a coin flip, like length.</aside>
-</section> -->
+</section>
 
 <!-- 13 · Links, hedges, causal -->
 <!-- Links, hedges, causal (word-count features) --><section class="slide" aria-label="Links, hedging and causal language">
@@ -1687,20 +1687,6 @@ Protocol detail: Evan’s comment-level logistic models and the latent ridge exp
     </div>
   </div>
   <aside class="notes">Small but real for links. Hedges are flat. “Because / therefore” words lean slightly negative once length is held fixed, possibly because they pad a reply without adding new content.</aside>
-</section>
-
-
-<!-- 11 · Fallacies -->
-<section class="slide opening-slide" aria-labelledby="fallacies-title">
-  <div class="slide-head">
-    <p class="eyebrow">Looking for semantic signal</p>
-    <h2 id="fallacies-title">Fallacies looked persuasive until we controlled for length</h2>
-  </div>
-  <div class="chart-box">
-    <div class="chart" data-chart="fallacies"></div>
-    <p class="note">Evan’s fallacy classifier on comments from the same posts. Longer comments contain more of everything, fallacies included.</p>
-  </div>
-  <aside class="notes">Raw, every fallacy type goes with about 1.6–2× higher odds of a delta. Compare comments in the same post at the same length and every odds ratio is about 1. The flags were measuring length.</aside>
 </section>
 
 
@@ -2731,6 +2717,228 @@ PROTOS.dots = {
 
 </script>
 <script>
+// Length matching: a waffle grid with one square per pair. Dark = the reply with the chosen trait won (the
+// longer reply, the reply with a link, or the reply with numbers); light = the other reply won. Dark squares
+// fill first, so the dark share of the grid is the win rate. Lowering the length limit keeps only pairs whose
+// replies are close in length, which separates the trait from length. D3 runs the physics loop and chart.
+PROTOS.seesaw = {
+  init(root) {
+    const rows = PROTO_DATA.dots.rows;
+    const limits = [10, 20, 30, 50, 75, 100, 150, 200, 300, 500, 800, Infinity];
+    const MODES = {
+      length: {
+        button: "Longer reply", won: "Longer reply won", lost: "Shorter reply won", lead: "went to the longer reply",
+        chart: "Longer reply's win rate, by length limit",
+        keep: ([ww, lw]) => ww !== lw, traitWon: ([ww, lw]) => ww > lw,
+        note: "Pairs whose replies differ in length (all but 12).",
+      },
+      link: {
+        button: "Reply with a link", won: "Reply with a link won", lost: "Reply without one won", lead: "went to the reply with a link",
+        chart: "Win rate of the reply with a link, by length limit",
+        keep: (r) => r[6] !== r[7], traitWon: (r) => r[6] === 1,
+        note: "Pairs where only one reply contains a link (http or www).",
+      },
+      numbers: {
+        button: "Reply with numbers", won: "Reply with numbers won", lost: "Reply without them won", lead: "went to the reply with numbers",
+        chart: "Win rate of the reply with numbers, by length limit",
+        keep: (r) => r[8] !== r[9], traitWon: (r) => r[8] === 1,
+        note: "Pairs where only one reply contains a number such as 12, 3.5 or 40%.",
+      },
+    };
+    const modeData = {};
+    function dataFor(name) {
+      if (modeData[name]) return modeData[name];
+      const mode = MODES[name], kept = rows.filter(mode.keep);
+      const order = d3.shuffler(d3.randomLcg(0.17))(d3.range(kept.length));
+      const slotOf = new Map(order.map((pairIndex, slot) => [pairIndex, slot]));
+      const pairs = kept.map((r, i) => ({ ww: r[0], lw: r[1], wLink: r[6], lLink: r[7], wNum: r[8], lNum: r[9],
+        gap: Math.abs(r[0] - r[1]), traitWon: mode.traitWon(r), slot: slotOf.get(i) }));
+      const curve = limits.map((limit) => {
+        const inLimit = pairs.filter((p) => p.gap <= limit);
+        const k = inLimit.filter((p) => p.traitWon).length, n = inLimit.length;
+        const [lo, hi] = H.wilson(k, n);
+        return { limit, share: n ? k / n : NaN, lo, hi, n };
+      });
+      return (modeData[name] = { pairs, curve });
+    }
+
+    root.innerHTML = "";
+    const R = d3.select(root);
+    const controls = R.append("div").attr("class", "controls");
+    controls.append("span").attr("class", "readout").text("Compare:");
+    const seg = controls.append("div").attr("class", "seg").attr("role", "group").attr("aria-label", "Trait to compare");
+    const field = R.append("label").attr("class", "field grow");
+    const fieldText = field.append("span");
+    const slider = field.append("input").attr("type", "range").attr("id", "gap-slider")
+      .attr("min", 0).attr("max", limits.length - 1).attr("step", 1).attr("value", limits.length - 1);
+
+    const layout = R.append("div").attr("class", "seesaw-layout");
+    const left = layout.append("div").attr("class", "seesaw-field");
+    const key = left.append("div").attr("class", "key-list waffle-key");
+    const keyWon = key.append("span"), keyLost = key.append("span");
+    const canvas = left.append("canvas").node();
+    const side = layout.append("div").attr("class", "seesaw-side");
+    const big = side.append("div").attr("class", "big-num");
+    const readout = side.append("div").attr("class", "readout");
+    const chartTitle = side.append("h4");
+    const chart = side.append("svg").attr("class", "curve");
+    const source = R.append("p").attr("class", "source");
+
+    let W = 0, Hh = 0, ctx, cell = 10, cols = 1, colors = H.palette(), timer = null, index = limits.length - 1, kept = [];
+    let modeName = "length", pairs = [], curve = [];
+    const slotXY = (slot) => ({ x: (slot % cols) * cell, y: Math.floor(slot / cols) * cell });
+
+    function place(animate) {
+      const limit = limits[index];
+      kept = d3.sort(pairs.filter((p) => p.gap <= limit), (a, b) => (b.traitWon - a.traitWon) || (a.slot - b.slot));
+      const keep = new Set(kept);
+      kept.forEach((p, k) => {
+        const t = slotXY(k);
+        if (p.state === "out" || p.state === undefined) { p.x = t.x; p.y = p.state === "out" ? t.y - 24 : t.y; p.a = p.state === "out" ? 0 : 1; }
+        p.tx = t.x; p.ty = t.y; p.state = "in";
+      });
+      pairs.forEach((p) => {
+        if (!keep.has(p) && p.state === "in") { p.state = "falling"; p.vy = -1 - Math.random() * 2; p.vx = (Math.random() - 0.5) * 1.4; }
+      });
+      if (timer) timer.stop();
+      if (!animate || H.reduceMotion) {
+        pairs.forEach((p) => { if (p.state === "in") { p.x = p.tx; p.y = p.ty; p.a = 1; } else { p.state = "out"; p.a = 0; } });
+        draw(); return;
+      }
+      let last = 0;
+      timer = d3.timer((elapsed) => {
+        const dt = Math.min(2, (elapsed - last) / 16.7); last = elapsed;
+        let busy = false;
+        for (const p of pairs) {
+          if (p.state === "falling") {
+            p.vy += 0.45 * dt; p.y += p.vy * dt; p.x += p.vx * dt;
+            p.a = Math.max(0, Math.min(1, 1 - (p.y - Hh * 0.6) / (Hh * 0.5)));
+            if (p.y > Hh + 20) { p.state = "out"; p.a = 0; } else busy = true;
+          } else if (p.state === "in") {
+            const ease = 1 - Math.pow(0.8, dt);
+            p.x += (p.tx - p.x) * ease; p.y += (p.ty - p.y) * ease; p.a += (1 - p.a) * ease;
+            if (Math.abs(p.tx - p.x) + Math.abs(p.ty - p.y) > 0.3 || p.a < 0.99) busy = true;
+            else { p.x = p.tx; p.y = p.ty; p.a = 1; }
+          }
+        }
+        draw();
+        if (!busy) timer.stop();
+      });
+    }
+    function draw() {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, W, Hh);
+      const size = cell - 2;
+      for (const fill of [true, false]) {
+        ctx.fillStyle = fill ? colors.ink : colors.plain;
+        for (const p of pairs) {
+          if (p.traitWon !== fill || !p.a || p.a < 0.02) continue;
+          ctx.globalAlpha = p.a;
+          ctx.fillRect(p.x, p.y, size, size);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    const describe = (words, link, num) => {
+      if (modeName === "link") return `${H.int(words)} words, ${link ? "has a link" : "no link"}`;
+      if (modeName === "numbers") return `${H.int(words)} words, ${num ? "has numbers" : "no numbers"}`;
+      return `${H.int(words)} words`;
+    };
+    d3.select(canvas).on("pointermove", (event) => {
+      const [px, py] = d3.pointer(event);
+      const slot = Math.floor(py / cell) * cols + Math.floor(px / cell);
+      const p = px < cols * cell ? kept[slot] : null;
+      if (!p) { H.hideTip(); return; }
+      const rect = canvas.getBoundingClientRect(), mode = MODES[modeName];
+      H.showTip({ x: rect.left + p.tx + cell / 2, y: rect.top + p.ty }, p.traitWon ? mode.won : mode.lost, [
+        { value: describe(p.ww, p.wLink, p.wNum), label: "reply that won", color: colors.win },
+        { value: describe(p.lw, p.lLink, p.lNum), label: "reply that didn't", color: colors.lose },
+      ]);
+    }).on("pointerleave", H.hideTip);
+
+    const limitText = (l) => (l === Infinity ? "no limit" : `${l} words`);
+    function updateSide() {
+      const point = curve[index], mode = MODES[modeName];
+      fieldText.text(`Maximum length difference: ${limitText(limits[index])}`);
+      big.text(point.n ? H.pct(point.share, 0) : "–");
+      readout.html(null);
+      readout.append("span").text("of ");
+      readout.append("b").text(H.int(point.n));
+      readout.append("span").text(` pairs ${mode.lead}.`);
+      if (point.n && point.n < 100) readout.append("span").text(" Few pairs, so this is a rough estimate.");
+      drawCurve(point);
+    }
+    function drawCurve(point) {
+      const k = H.k(root), w = H.innerWidth(side.node()), h = Math.round(180 * k), m = { l: 34 * k, r: 8 * k, t: 8 * k, b: 28 * k };
+      chart.attr("width", w).attr("height", h);
+      const valid = curve.filter((d) => d.n);
+      const lo = Math.min(0.4, Math.floor(d3.min(valid, (d) => d.lo) * 10) / 10);
+      const hi = Math.max(0.75, Math.ceil(d3.max(valid, (d) => d.hi) * 10) / 10);
+      const x = d3.scalePoint().domain(d3.range(limits.length)).range([m.l, w - m.r]);
+      const y = d3.scaleLinear().domain([lo, hi]).range([h - m.b, m.t]);
+      chart.selectAll("g.grid").data([0]).join("g").attr("class", "grid").attr("transform", `translate(${m.l},0)`)
+        .call(d3.axisLeft(y).tickValues(d3.range(Math.ceil(lo * 10), Math.floor(hi * 10) + 1).map((v) => v / 10)).tickFormat(d3.format(".0%")).tickSize(-(w - m.l - m.r)));
+      chart.selectAll("g.x-axis").data([0]).join("g").attr("class", "x-axis").attr("transform", `translate(0,${h - m.b})`)
+        .call(d3.axisBottom(x).tickValues([0, 3, 7, limits.length - 1]).tickFormat((i) => (limits[i] === Infinity ? "none" : limits[i])).tickSize(4 * k))
+        .call((g) => g.selectAll(".tick:last-of-type text").attr("text-anchor", "end"));
+      chart.selectAll("text.unit").data([0]).join("text").attr("class", "unit").attr("x", w - m.r).attr("y", h - 2 * k)
+        .attr("text-anchor", "end").text("limit (words)");
+      const defined = (d) => d.n > 0;
+      chart.selectAll("path.band").data([curve]).join("path").attr("class", "band")
+        .attr("d", d3.area().defined(defined).x((d, i) => x(i)).y0((d) => y(d.lo)).y1((d) => y(d.hi)));
+      chart.selectAll("path.line").data([curve]).join("path").attr("class", "line")
+        .attr("d", d3.line().defined(defined).x((d, i) => x(i)).y((d) => y(d.share)));
+      chart.selectAll("line.ref").data([0.5]).join("line").attr("class", "ref").attr("x1", m.l).attr("x2", w - m.r).attr("y1", y(0.5)).attr("y2", y(0.5));
+      chart.selectAll("text.coin").data([0]).join("text").attr("class", "coin").attr("x", w - m.r).attr("y", y(0.5) - 5 * k).attr("text-anchor", "end").text("coin flip");
+      chart.selectAll("circle.now").data([point]).join("circle").attr("class", "now").attr("r", 5 * k)
+        .attr("visibility", point.n ? null : "hidden")
+        .transition().duration(H.reduceMotion ? 0 : 250).attr("cx", x(index)).attr("cy", (d) => y(d.n ? d.share : 0.5));
+    }
+
+    function setMode(name) {
+      modeName = name;
+      ({ pairs, curve } = dataFor(name));
+      const mode = MODES[name];
+      seg.selectAll("button").attr("aria-pressed", (d) => String(d === name));
+      keyWon.html(null).call((s) => { s.append("i").attr("class", "sq").style("background", "var(--ink)"); s.append("span").text(mode.won); });
+      keyLost.html(null).call((s) => { s.append("i").attr("class", "sq").style("background", "var(--plain)"); s.append("span").text(mode.lost); });
+      chartTitle.text(mode.chart);
+      source.text(`Training pairs of opening replies. ${mode.note} Shaded band: 95% interval.`);
+      resize();
+    }
+    seg.selectAll("button").data(Object.keys(MODES)).join("button").attr("type", "button")
+      .text((d) => MODES[d].button).on("click", (event, d) => { if (d !== modeName) setMode(d); });
+
+    slider.on("input", function () { index = +this.value; updateSide(); place(true); });
+    function resize() {
+      W = H.innerWidth(left.node());
+      if (W < 1) return;
+      cell = Math.max(W < 480 ? 7 : 8, Math.min(20, Math.floor(Math.sqrt((W * 380) / pairs.length))));
+      cols = Math.max(1, Math.floor(W / cell));
+      if (Number.isFinite(H.fit(root))) fitCells();
+      Hh = Math.ceil(pairs.length / cols) * cell;
+      ctx = H.sizeCanvas(canvas, W, Hh);
+      pairs.forEach((p) => { p.state = undefined; });
+      updateSide();
+      place(false);
+    }
+    // In a slide, make the squares as large as the space below the controls allows (all pairs shown).
+    function fitCells() {
+      const top = canvas.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
+      const room = H.fit(root) - top - 8;
+      cell = Math.max(6, Math.min(32, Math.floor(Math.sqrt((W * room) / pairs.length))));
+      while (cell > 6 && Math.ceil(pairs.length / Math.floor(W / cell)) * cell > room) cell -= 1;
+      cols = Math.max(1, Math.floor(W / cell));
+    }
+    H.onTheme(() => { colors = H.palette(); draw(); });
+    H.onResize(left.node(), resize);
+    setMode("length");
+  },
+};
+
+</script>
+<script>
 // Thread growth: a real discussion grows as a radial tree (d3.stratify + d3.tree) on a log time scale.
 // When the author awards a delta, a line traces from the winning comment back to the post.
 // In a slide (H.fit is set) the tree takes the full height on the left and the controls stack on the right.
@@ -2765,7 +2973,13 @@ PROTOS.timelapse = {
     R.append("p").attr("class", "source").text("Time runs on a log scale, so the first hour gets about as much playback as the rest of the first day. Hover a comment to read its first line.");
 
     let thread, rootNode, maxT, u = 0, timer = null, x = null, dotR = 3.2, k = 1;
-    const minutesAt = (v) => Math.expm1(v * Math.log1p(maxT));
+    // Playback runs on a log time scale from logLo to logHi (log1p of minutes since the post). logLo sits just before
+    // the first comment, so the tree starts growing almost at once instead of showing a lone post for several seconds.
+    let logLo = 0, logHi = 1;
+    const FIRST_COMMENT_AT = 0.03;
+    const minutesAt = (v) => Math.expm1(logLo + v * (logHi - logLo));
+    const uAt = (minutes) => (Math.log1p(minutes) - logLo) / (logHi - logLo);
+    const radialLink = d3.linkRadial().angle((n) => n.x).radius((n) => n.y);
     const fmtTime = (m) => (m < 60 ? `${Math.round(m)} min` : m < 1440 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min` : `${(m / 1440).toFixed(m < 14400 ? 1 : 0)} days`);
     const nodeR = (n, now) => (n.id === "post" ? 7 * k : n.data.d != null && n.data.d <= now ? dotR * 1.6 : dotR);
 
@@ -2775,6 +2989,10 @@ PROTOS.timelapse = {
         .concat(thread.nodes.map((n, i) => ({ ...n, id: String(i), parent: n.p < 0 ? "post" : String(n.p) })));
       rootNode = d3.stratify().id((d) => d.id).parentId((d) => d.parent)(rows);
       maxT = d3.max(thread.nodes, (n) => Math.max(n.t, n.d ?? 0)) + 1;
+      logHi = Math.log1p(maxT);
+      const logFirst = Math.log1p(d3.min(thread.nodes, (n) => n.t));
+      // Chosen so that uAt(first comment) = FIRST_COMMENT_AT.
+      logLo = Math.max(0, (logFirst - FIRST_COMMENT_AT * logHi) / (1 - FIRST_COMMENT_AT));
       render();
       setU(0);
     }
@@ -2785,17 +3003,51 @@ PROTOS.timelapse = {
       return Math.floor(Math.max(240, Math.min(H.fit(root) - 6, H.innerWidth(root) * 0.55)));
     }
 
-    // Radial layout with the first ring pushed out from the post, so replies to the post don't crowd the center.
-    // Separation is divided by each ring's radius, so neighbors get similar arc lengths on every ring. A bigger
-    // first ring gives the direct replies more room but squeezes the rings together, so try a few sizes and keep
-    // the one whose closest pair of comments is farthest apart. The dot radius stays under 40% of that distance,
-    // which leaves a visible gap between every pair of dots.
+    // Radial layout with evenly spaced rings. Separation is divided by each ring's radius, so neighbors get similar
+    // arc lengths on every ring. Direct replies that got no replies of their own are left out of the tree layout:
+    // packed side by side on the short first ring they would take up a large slice of the circle and push every
+    // branch to one side. The branches are laid out around the whole circle first, and those replies then fill the
+    // widest gaps on the first ring. If the first ring is still crowded, it moves out a little at a time (never past
+    // 1.6x the even spacing). The dot radius stays under 40% of the closest distance, leaving a gap between all dots.
     function layoutAt(radius, share) {
       const depth = rootNode.height, inner = depth > 1 ? radius * share : radius;
       const ring = (d) => (d === 0 ? 0 : inner + ((d - 1) * (radius - inner)) / Math.max(1, depth - 1));
-      d3.tree().size([2 * Math.PI, 1]).separation((a, b) => (a.parent === b.parent ? 1 : 2) / ring(a.depth))(rootNode);
+      const separation = (a, b) => (a.parent === b.parent ? 1 : 2) / ring(a.depth);
+      const replies = rootNode.children;
+      const branches = replies.filter((n) => n.children), loners = replies.filter((n) => !n.children);
+      if (branches.length) {
+        rootNode.children = branches;
+        d3.tree().nodeSize([1, 1]).separation(separation)(rootNode);
+        rootNode.children = replies;
+        // d3.tree().size() would close the circle with a gap set only by the leftmost and rightmost nodes, which can
+        // put the first and last comments of a ring almost on top of each other. Instead, size the circle so that on
+        // every ring the last comment is at least a normal separation away from the first.
+        const placed = rootNode.descendants().filter((n) => n.depth > 0 && (n.depth > 1 || n.children));
+        let span = 0;
+        for (const nodes of d3.group(placed, (n) => n.depth).values()) {
+          const first = d3.least(nodes, (n) => n.x), last = d3.greatest(nodes, (n) => n.x);
+          span = Math.max(span, last.x - first.x + separation(first, last));
+        }
+        const start = d3.min(placed, (n) => n.x);
+        for (const n of placed) n.x = ((n.x - start) / span) * 2 * Math.PI;
+      }
+      placeInGaps(loners, branches.map((n) => n.x));
+      rootNode.x = 0;
       rootNode.each((n) => { n.y = ring(n.depth); });
       return closestPair();
+    }
+    // Spread nodes around the circle between fixed angles: each node goes to the gap where it leaves the most room,
+    // then every gap's nodes are spaced evenly inside it.
+    function placeInGaps(nodes, fixedAngles) {
+      if (!nodes.length) return;
+      const fixed = d3.sort(fixedAngles);
+      if (!fixed.length) { nodes.forEach((n, i) => { n.x = (i / nodes.length) * 2 * Math.PI; }); return; }
+      const gaps = fixed.map((a, i) => ({ from: a, size: (i + 1 < fixed.length ? fixed[i + 1] : fixed[0] + 2 * Math.PI) - a, count: 0 }));
+      for (let i = 0; i < nodes.length; i++) d3.greatest(gaps, (g) => g.size / (g.count + 1)).count++;
+      let next = 0;
+      for (const gap of gaps) {
+        for (let j = 1; j <= gap.count; j++) nodes[next++].x = (gap.from + (gap.size * j) / (gap.count + 1)) % (2 * Math.PI);
+      }
     }
     function closestPair() {
       const pts = rootNode.descendants().map((n) => d3.pointRadial(n.x, n.y));
@@ -2806,9 +3058,12 @@ PROTOS.timelapse = {
       return closest;
     }
     function layoutTree(radius) {
-      const shares = d3.range(0.2, 0.61, 0.05);
-      const best = d3.greatest(shares, (share) => layoutAt(radius, share));
-      dotR = Math.max(1.5, Math.min(4.6 * k, layoutAt(radius, best) * 0.4));
+      const depth = rootNode.height, even = depth > 1 ? 1 / depth : 1;
+      const wanted = (3.4 * k) / 0.4; // closest distance that fits dots of radius 3.4k with a gap
+      const shares = d3.range(even, even * 1.6 + 1e-9, 0.01);
+      // The first share that fits readable dots is the most even spacing that works; otherwise take the roomiest.
+      const share = shares.find((s) => layoutAt(radius, s) >= wanted) ?? d3.greatest(shares, (s) => layoutAt(radius, s));
+      dotR = Math.max(1.5, Math.min(4.6 * k, layoutAt(radius, share) * 0.4));
     }
 
     function render() {
@@ -2818,7 +3073,7 @@ PROTOS.timelapse = {
       layoutTree(radius);
       svg.attr("width", size).attr("height", size).attr("viewBox", `${-size / 2} ${-size / 2} ${size} ${size}`).selectAll("*").remove();
       svg.append("g").selectAll("path").data(rootNode.links()).join("path").attr("class", "tl-link")
-        .attr("stroke-width", Math.min(1.5, k)).attr("d", d3.linkRadial().angle((n) => n.x).radius((n) => n.y));
+        .attr("stroke-width", Math.min(1.5, k)).attr("d", radialLink);
       svg.append("g").attr("class", "trails");
       svg.append("g").selectAll("circle").data(rootNode.descendants()).join("circle")
         .attr("class", (n) => (n.id === "post" ? "tl-node post" : n.data.op ? "tl-node op" : "tl-node"))
@@ -2840,11 +3095,11 @@ PROTOS.timelapse = {
       const steps = d3.range(0, 1.0001, 0.005).map((v) => ({ v, n: d3.bisectRight(times, minutesAt(v)) }));
       const y = d3.scaleLinear().domain([0, times.length]).range([h - m.b, m.t]);
       growth.append("path").attr("class", "growth-area").datum(steps).attr("d", d3.area().x((d) => x(d.v)).y0(h - m.b).y1((d) => y(d.n)));
-      const marks = [[60, "1 hour"], [1440, "1 day"], [10080, "1 week"]].filter(([t]) => t < maxT);
+      const marks = [[10, "10 min"], [60, "1 hour"], [1440, "1 day"], [10080, "1 week"]].filter(([t]) => uAt(t) > 0.04 && t < maxT);
       growth.append("g").attr("class", "x-axis").attr("transform", `translate(0,${h - m.b})`)
-        .call(d3.axisBottom(x).tickValues(marks.map(([t]) => Math.log1p(t) / Math.log1p(maxT))).tickFormat((v, i) => marks[i][1]).tickSize(4 * k));
+        .call(d3.axisBottom(x).tickValues(marks.map(([t]) => uAt(t))).tickFormat((v, i) => marks[i][1]).tickSize(4 * k));
       growth.selectAll("text.dmark").data(thread.nodes.filter((n) => n.d != null)).join("text").attr("class", "dmark")
-        .attr("x", (n) => x(Math.log1p(n.d) / Math.log1p(maxT))).attr("y", m.t - 4 * k).attr("text-anchor", "middle").text("∆");
+        .attr("x", (n) => x(uAt(n.d))).attr("y", m.t - 4 * k).attr("text-anchor", "middle").text("∆");
       // Top-left of the plot: the curve is still flat at the bottom there (time is on a log scale), so the two never meet.
       growth.append("text").attr("class", "growth-label").attr("x", m.l).attr("y", m.t + 12 * k).text("comments so far");
       growth.append("line").attr("class", "playhead").attr("y1", m.t).attr("y2", h - m.b);
@@ -2866,8 +3121,10 @@ PROTOS.timelapse = {
       const awarded = rootNode.descendants().filter((n) => n.data.d != null && n.data.d <= now);
       const trails = svg.select(".trails").selectAll("path").data(awarded, (n) => n.id);
       trails.exit().remove();
+      // Follow the tree's own curved links from the winning comment back to the post. Each link is drawn child to
+      // parent (the same curve as the parent-to-child link, reversed), so the trail animates toward the post.
       trails.enter().append("path").attr("class", "trail").attr("stroke-width", 2.5 * k)
-        .attr("d", (n) => d3.line()(n.ancestors().map((a) => d3.pointRadial(a.x, a.y))))
+        .attr("d", (n) => n.ancestors().slice(0, -1).map((a) => radialLink({ source: a, target: a.parent })).join(""))
         .each(function () {
           const len = this.getTotalLength();
           d3.select(this).attr("stroke-dasharray", `${len} ${len}`).attr("stroke-dashoffset", len)
