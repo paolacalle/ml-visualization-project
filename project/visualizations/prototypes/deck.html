@@ -261,7 +261,7 @@
   <aside class="notes">We validate Reddit IDs and parent links, then load metadata into PostgreSQL. Full text stays in separate Parquet files. Shared IDs let us retrieve Tan et al.’s existing matched pairs for all four approaches.</aside>
 </section>
 
-<!-- Thread growth (hidden)
+<!-- Thread growth -->
 <section class="slide" aria-label="Thread growth">
   <div class="slide-head">
     <p class="eyebrow">Visualizing the data</p>
@@ -269,7 +269,7 @@
   </div>
   <div class="view-body live" data-live="timelapse" data-data="threads"><p class="loading">Loading…</p></div>
   <aside class="notes">Press Play. The post is at the center; each ring outward is a reply to a reply. Dark dots are the OP. When the OP awards a delta, a blue line traces back to the post. This is the nested structure from the database slide, drawn.</aside>
-</section> -->
+</section>
 
 <!-- 6 · Poll -->
 <section class="slide opening-slide research-slide" id="6" aria-labelledby="poll-title">
@@ -370,6 +370,17 @@
   <aside class="notes">George · 15 seconds. This is Evan’s comment-level logistic regression. Length and timing together get a ROC-AUC of 0.699. Adding the rest of these 20 features moves it to 0.705. This raises a more interesting question: are we missing information about the arguments themselves?</aside>
 </section>
 
+<!-- Length, step by step -->
+<section class="slide" aria-label="Length is the biggest predictor">
+  <div class="slide-head">
+    <p class="eyebrow">Visualizing the data</p>
+    <h2>Length is the single biggest predictor</h2>
+  </div>
+  <div class="view-body live" data-live="dots" data-data="dots" data-opts='{"stepper":true}'><p class="loading">Loading…</p></div>
+  <p class="hint">Press <kbd>→</kbd> to move through the six steps.</p>
+  <aside class="notes">Each dot is one opening reply (6,912). Step through: split by outcome, sort by length, then one dot per pair by how much longer the winner was (63% longer won), then only pairs within 50 words (53%), then timing (54% earlier won).</aside>
+</section>
+
 <!-- 9 · Research approach -->
 <section class="slide opening-slide research-slide approach-slide" id="9" aria-labelledby="approach-title" data-research-motion>
   <div class="slide-head">
@@ -456,26 +467,15 @@
 Protocol detail: Evan’s comment-level logistic models and the latent ridge experiments use five post-grouped folds. Latent experiments report pooled and within-post ROC-AUC on comment scores. Selected linguistic and argumentative pairwise models also have an independent held-out evaluation. The equation shows a zero-intercept pairwise model.</aside>
 </section>
 
-<!-- Step by step (hidden) -->
-<!-- <section class="slide" aria-label="Length is the biggest predictor">
-  <div class="slide-head">
-    <p class="eyebrow">Visualizing the data</p>
-    <h2>Length is the single biggest predictor</h2>
-  </div>
-  <div class="view-body live" data-live="dots" data-data="dots" data-opts='{"stepper":true}'><p class="loading">Loading…</p></div>
-  <p class="hint">Press <kbd>→</kbd> to move through the six steps.</p>
-  <aside class="notes">Each dot is one opening reply (6,912). Step through: split by outcome, sort by length, then one dot per pair by how much longer the winner was (63% longer won), then only pairs within 50 words (53%), then timing (54% earlier won).</aside>
-</section> -->
-
-<!-- 12 · Length matching -->
-<!-- <section class="slide" aria-label="Length matching">
+<!-- Length matching -->
+<section class="slide" aria-label="Length matching">
   <div class="slide-head">
     <p class="eyebrow">Controlling for length</p>
     <h2>Match the lengths and most of the edge disappears, except for links</h2>
   </div>
   <div class="view-body live" data-live="seesaw" data-data="dots"><p class="loading">Loading…</p></div>
   <aside class="notes">Start with “Longer reply” and drag the limit down to 30 words: 63% falls to about 52%. Then switch to “Reply with a link”: it stays near 66%. “Reply with numbers” drops to a coin flip, like length.</aside>
-</section> -->
+</section>
 
 <!-- 13 · Links, hedges, causal -->
 <!-- Links, hedges, causal (word-count features) --><section class="slide" aria-label="Links, hedging and causal language">
@@ -494,20 +494,6 @@ Protocol detail: Evan’s comment-level logistic models and the latent ridge exp
     </div>
   </div>
   <aside class="notes">Small but real for links. Hedges are flat. “Because / therefore” words lean slightly negative once length is held fixed, possibly because they pad a reply without adding new content.</aside>
-</section>
-
-
-<!-- 11 · Fallacies -->
-<section class="slide opening-slide" aria-labelledby="fallacies-title">
-  <div class="slide-head">
-    <p class="eyebrow">Looking for semantic signal</p>
-    <h2 id="fallacies-title">Fallacies looked persuasive until we controlled for length</h2>
-  </div>
-  <div class="chart-box">
-    <div class="chart" data-chart="fallacies"></div>
-    <p class="note">Evan’s fallacy classifier on comments from the same posts. Longer comments contain more of everything, fallacies included.</p>
-  </div>
-  <aside class="notes">Raw, every fallacy type goes with about 1.6–2× higher odds of a delta. Compare comments in the same post at the same length and every odds ratio is about 1. The flags were measuring length.</aside>
 </section>
 
 
@@ -1094,6 +1080,7 @@ Positive agreement excludes shared zeros and measures repeatability between runs
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="js/common.js"></script>
 <script src="js/p1_dots.js"></script>
+<script src="js/p3_seesaw.js"></script>
 <script src="js/p4_timelapse.js"></script>
 <script src="js/p9_forest.js"></script>
 <script src="js/deck_charts.js"></script>
