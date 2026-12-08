@@ -59,7 +59,6 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .msg-card.lost { border-left-color: var(--lose); } .msg-card.lost .who { color: var(--lose); }
 .msg-card.reply { margin-left: clamp(16px, 2vw, 40px); }
 .msg-card.award { margin-left: clamp(32px, 4vw, 80px); }
-.pair-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(14px, 1.6vw, 32px); }
 .note { margin: 0; font-size: var(--s-small); color: var(--muted); }
 
 /* ChangeMyView persuasion slide */
@@ -105,6 +104,99 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .cmv-slide .who { font-size: clamp(14px, 1.45vw, 26px); font-weight: 500; line-height: 1.25; }
 .cmv-slide .reply { margin-left: clamp(12px, 1.5vw, 32px); }
 .cmv-slide .award { margin-left: clamp(24px, 3vw, 64px); }
+
+/* Pairwise matching slide */
+.pair-slide:target { outline: none; }
+.pair-body { flex: none; align-items: start; padding-top: 0; gap: clamp(14px, 2.2vw, 44px); }
+.pair-method, .pair-visual { display: grid; align-content: start; gap: clamp(6px, 1vh, 14px); }
+.pair-slide h3 { margin: 0; font-size: var(--s-lead); line-height: 1.25; }
+.pair-steps {
+  display: grid;
+  gap: clamp(4px, 0.7vh, 10px);
+  margin: 0;
+  padding-inline-start: 2.1em;
+  list-style: decimal-leading-zero;
+  font-size: var(--s-body);
+  line-height: 1.35;
+}
+.pair-steps li { padding: .35em .5em; border-radius: 6px; }
+.pair-steps li::marker { content: counter(list-item, decimal-leading-zero) "  "; color: var(--muted); font-weight: 600; }
+.pair-steps li[aria-current="step"] { background: color-mix(in srgb, var(--win) 9%, var(--bg)); }
+.pair-steps li[aria-current="step"]::marker, .pair-steps li[aria-current="step"] strong { color: var(--win); }
+.pair-steps p, .pair-summary p, .pair-formula p { margin: .2em 0 0; color: var(--ink-2); }
+.pair-formula {
+  border: 1px solid var(--grid);
+  border-radius: 10px;
+  padding: clamp(8px, 1.3vh, 18px) clamp(10px, 1.2vw, 22px);
+  text-align: center;
+  font-size: var(--s-body);
+  line-height: 1.4;
+}
+.pair-formula math { font-size: clamp(24px, min(2.6vw, 5vh), 48px); }
+.pair-summary {
+  display: grid;
+  align-items: start;
+  gap: clamp(10px, 2.2vw, 44px);
+  border-top: 1px solid var(--grid);
+  padding-top: clamp(8px, 1.2vh, 16px);
+  font-size: var(--s-body);
+  line-height: 1.35;
+}
+.pair-summary h3 { font-size: var(--s-body); color: var(--win); }
+.pair-status { line-height: 1.35; }
+.pair-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.pair-diagram {
+  --pair-transition: 650ms cubic-bezier(.2, .65, .3, 1);
+  --orange-text: color-mix(in srgb, var(--lose) 72%, var(--ink));
+  width: 100%;
+  aspect-ratio: 580 / 307;
+  max-height: clamp(190px, 39vh, 500px);
+}
+.pair-diagram text { text-anchor: middle; font-size: 16px; font-weight: 600; fill: var(--ink); }
+.pair-diagram .pair-node-status { font-size: 13px; font-weight: 500; fill: var(--reply-text, var(--ink-2)); }
+.pair-node rect {
+  fill: color-mix(in srgb, var(--reply-color, var(--axis)) 12%, var(--panel));
+  stroke: var(--reply-color, var(--axis));
+  stroke-width: 1.5;
+  transition: fill var(--pair-transition), stroke var(--pair-transition);
+}
+.pair-branch { fill: none; stroke: var(--axis); stroke-width: 1.8; }
+.pair-reply {
+  transform: translate(var(--reply-x), 86px);
+  transition: transform var(--pair-transition), opacity var(--pair-transition);
+}
+.pair-reply.is-comparing { --reply-color: var(--muted); }
+.pair-winner { --reply-color: var(--win); --reply-text: var(--win); }
+.pair-reply.is-match { --reply-color: var(--lose); --reply-text: var(--orange-text); }
+.pair-reply.is-dismissed { opacity: .3; }
+.pair-reply.is-match.is-paired { transform: translate(294px, 218px); }
+.pair-winner.is-paired { transform: translate(170px, 218px); }
+.pair-comparison-paths path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.8;
+  stroke-dasharray: 4 4;
+  opacity: 0;
+  transition: opacity var(--pair-transition);
+}
+.pair-comparison-paths .is-comparing { opacity: 1; }
+.pair-comparison-paths .is-match { stroke: var(--lose); opacity: 1; }
+.pair-score { opacity: 0; transition: opacity var(--pair-transition); }
+.pair-score text { font-size: 14px; fill: var(--ink-2); }
+.pair-bar-track { fill: var(--axis); opacity: .65; }
+.pair-bar-fill { fill: var(--muted); transform: scaleX(0); transform-box: fill-box; transition: transform var(--pair-transition), fill var(--pair-transition); }
+.pair-score.is-revealed { opacity: 1; }
+.pair-score.is-revealed .pair-bar-fill { transform: scaleX(1); }
+.pair-score.is-match text { fill: var(--orange-text); }
+.pair-score.is-match .pair-bar-fill { fill: var(--lose); }
+.pair-tree-context, .pair-ghosts, .pair-bracket { transition: opacity var(--pair-transition); }
+.pair-ghosts, .pair-bracket { opacity: 0; }
+.pair-diagram[data-pair-phase="matched"] .pair-tree-context { opacity: .72; }
+.pair-diagram[data-pair-phase="matched"] .pair-ghosts { opacity: .4; }
+.pair-diagram[data-pair-phase="matched"] .pair-bracket { opacity: 1; }
+.pair-diagram.pair-instant { --pair-transition: 0ms; }
+@media (prefers-reduced-motion: reduce) { .pair-diagram { --pair-transition: 0ms; } }
 
 /* data structure slide */
 .pipeline { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.15fr); gap: clamp(14px, 2vw, 40px); align-items: center; }
@@ -230,8 +322,9 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .deck-progress { position: fixed; inset: 0 0 auto; height: 3px; z-index: 20; }
 .deck-progress i { display: block; height: 100%; width: 0; background: var(--win); transition: width 250ms; }
 .deck-nav { position: fixed; right: clamp(12px, 2vw, 32px); bottom: clamp(10px, 2.2vh, 28px); z-index: 20; display: flex; align-items: center; gap: 6px; }
-.deck-nav button { font: 500 13px/1 var(--font); color: var(--ink-2); background: var(--bg); border: 1px solid var(--grid); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
-.deck-nav button:hover { color: var(--ink); border-color: var(--axis); }
+.deck-nav button, .pair-controls button { font: 500 13px/1 var(--font); color: var(--ink-2); background: var(--bg); border: 1px solid var(--grid); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+.deck-nav button:hover, .pair-controls button:enabled:hover { color: var(--ink); border-color: var(--axis); }
+.pair-controls button:disabled { opacity: .52; cursor: default; }
 .deck-nav .count { font: 500 13px/1 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: center; }
 aside.notes { display: none; }
 body.notes-on .slide aside.notes { display: block; position: absolute; left: var(--gutter); right: var(--gutter); bottom: clamp(52px, 8vh, 96px); z-index: 15;
@@ -241,7 +334,7 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
 /* small screens: stack columns and let the slide scroll */
 @media (max-width: 820px) {
   .slide { overflow-y: auto; }
-  .cols-2, .cols-wide, .pipeline, .pair-cards, .stat-pair { grid-template-columns: minmax(0, 1fr); }
+  .cols-2, .cols-wide, .pipeline, .stat-pair { grid-template-columns: minmax(0, 1fr); }
   .tips { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .reveal-pair { grid-template-columns: minmax(0, 1fr); }
   .arrow { transform: rotate(90deg); justify-self: center; }
