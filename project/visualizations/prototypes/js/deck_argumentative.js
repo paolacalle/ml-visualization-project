@@ -1,64 +1,107 @@
-// Interactions for the argumentative feature slides and their on-demand references.
+// Toy graph interactions and frozen protocol references.
 (() => {
-  const stages = {
-    prompt: "The prompt builder pairs the original post and one opening reply with the annotation definitions. Delta outcomes are reserved for classifier training and evaluation.",
-    annotate: "Gemini 2.5 Flash-Lite and GPT-5 Nano independently return structured nodes, directed relationships, semantic scores, and quoted source evidence. Gemini is scheduled for three runs per reply and GPT for one.",
-    validate: "The validator checks the response schema, matches quoted evidence to its source, and checks graph references. Failed and uncertain annotations stay distinguishable from valid zero scores.",
-    derive: "Python computes six features with deterministic graph rules. The LLM directly scores the other nineteen using definitions, rubrics and source evidence.",
-    aggregate: "Average valid observations for each feature. A binary feature scored 1, 1, and 0 has a mean of 0.667. This records detection frequency across runs. Features without valid observations stay missing.",
-  };
-  const rubric = [
-    "Better bus service is worth funding.",
-    "Better bus service is worth funding. A transit study reports fewer car trips after bus service expanded.",
-    "A study reports fewer car trips after bus service expanded. That supports the proposal because replacing car trips with bus trips reduces road demand.",
-  ];
-  const op = "Expanding bus service will do little to reduce traffic.";
-  const reply = "Frequent buses can replace car trips and reduce traffic.";
   const byId = id => document.getElementById(id);
+  const graph = document.querySelector("[data-arg-graph]");
+  const spans = [...graph.querySelectorAll("[data-arg-span]")];
+  const nodes = [...graph.querySelectorAll("[data-arg-node]")];
+  const edges = [...graph.querySelectorAll("[data-arg-edge]")];
+  const filters = [...graph.querySelectorAll("[data-arg-filter]")];
+  const status = graph.querySelector("[data-arg-status]");
+  let relationship = "";
+
+  function highlight(ids = [], selectedEdge = null) {
+    for (const span of spans) span.classList.toggle("is-active", ids.includes(span.dataset.argSpan));
+    for (const node of nodes) node.classList.toggle("is-active", ids.includes(node.dataset.argNode));
+    for (const edge of edges) edge.classList.toggle("is-active", edge === selectedEdge);
+  }
+
+  function filterEdges(type) {
+    relationship = type;
+    highlight();
+    for (const button of filters) button.setAttribute("aria-pressed", String(button.dataset.argFilter === type));
+    let count = 0;
+    for (const edge of edges) {
+      const visible = !type || edge.dataset.argEdge === type;
+      edge.classList.toggle("is-filtered", !visible);
+      edge.setAttribute("tabindex", visible ? "0" : "-1");
+      count += Number(visible);
+    }
+    status.textContent = type && !count ? `No edges of type “${type}” in this example.` : "";
+  }
+
+  function makeSelectable(element, activate) {
+    element.setAttribute("role", "button");
+    element.setAttribute("tabindex", "0");
+    element.addEventListener("click", activate);
+    element.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      activate();
+    });
+  }
+
+  for (const node of nodes) {
+    const id = node.dataset.argNode;
+    const span = spans.find(item => item.dataset.argSpan === id);
+    node.setAttribute("aria-label", `${id} · ${span.dataset.roles.replaceAll(" ", ", ")}. Highlight source text.`);
+    makeSelectable(node, () => {
+      highlight([id]);
+      status.textContent = `${id} · ${span.dataset.roles.replaceAll(" ", ", ")} highlighted in the source.`;
+    });
+  }
+  for (const edge of edges) {
+    const hit = edge.querySelector("path").cloneNode();
+    hit.classList.add("arg-edge-hit");
+    hit.removeAttribute("marker-end");
+    edge.prepend(hit);
+    makeSelectable(edge, () => {
+      highlight([edge.dataset.source, edge.dataset.target], edge);
+      status.textContent = edge.getAttribute("aria-label") + " · Both spans highlighted.";
+    });
+  }
+  for (const button of filters) button.addEventListener("click", () => {
+    const type = button.dataset.argFilter;
+    filterEdges(relationship === type ? "" : type);
+  });
+
+  new MutationObserver(() => {
+    if (!graph.hidden) filterEdges("");
+  }).observe(graph, { attributeFilter: ["hidden"] });
 
   function selectControl(button, group) {
     for (const other of group) other.setAttribute("aria-pressed", String(other === button));
   }
 
-  const stageButtons = document.querySelectorAll("[data-argument-stage]");
-  stageButtons.forEach(button => button.addEventListener("click", () => {
-    selectControl(button, stageButtons);
-    byId("argument-stage-detail").querySelector("p").textContent = stages[button.dataset.argumentStage];
-  }));
-  const rubricButtons = document.querySelectorAll("[data-argument-rubric]");
-  rubricButtons.forEach(button => button.addEventListener("click", () => {
-    selectControl(button, rubricButtons);
-    byId("argument-rubric-example").textContent = rubric[Number(button.dataset.argumentRubric)];
-  }));
-
-  const edge = byId("argument-graph-edge");
-  edge.addEventListener("click", () => {
-    const hasEdge = edge.getAttribute("aria-pressed") !== "true";
-    edge.setAttribute("aria-pressed", String(hasEdge));
-    edge.textContent = hasEdge ? "attacks →" : "No edge";
-    byId("argument-graph-result").textContent = hasEdge
-      ? "An attacks edge from the reply to the OP sets direct rebuttal to 1."
-      : "With a valid graph and no reply-to-OP attacks edge, direct rebuttal is 0.";
+  document.querySelectorAll("[data-open-argument]").forEach(button => {
+    button.hidden = false;
+    button.addEventListener("click", () => byId(button.dataset.openArgument).showModal());
   });
 
-  document.querySelectorAll("[data-open-argument]").forEach(button => button.addEventListener("click", () => {
-    byId(button.dataset.openArgument).showModal();
-  }));
-
   const protocol = JSON.parse(byId("argument-protocol")?.textContent || "{}");
+  const user = Object.fromEntries([...graph.querySelectorAll("[data-arg-source]")]
+    .map(element => [element.dataset.argSource, element.textContent]));
+  const response = {
+    nodes: spans.map(span => ({
+      local_id: span.dataset.argSpan,
+      source: span.closest("[data-arg-source]").dataset.argSource,
+      text: span.textContent,
+      roles: span.dataset.roles.split(" "),
+    })),
+    edges: edges.map(edge => ({
+      source: edge.dataset.source, target: edge.dataset.target,
+      type: edge.dataset.argEdge, inferred: edge.hasAttribute("data-inferred"),
+    })),
+    features: {
+      hypothetical_example: {
+        value: 1, status: "valid",
+        evidence: [{ source: "reply", text: graph.querySelector("[data-arg-evidence]").textContent }],
+      },
+    },
+  };
   const documents = {
     system: ["Frozen system instructions used in the held-out extraction.", protocol.system],
-    user: ["Illustrative user payload. The prompt builder sends the original post and one opening reply.",
-      JSON.stringify({ op, reply }, null, 2)],
-    response: ["Illustrative excerpt of the structured response. The full schema defines all required features.",
-      JSON.stringify({
-        nodes: [
-          { local_id: "O1", source: "op", text: op, roles: ["claim"] },
-          { local_id: "R1", source: "reply", text: reply, roles: ["claim"] },
-        ],
-        edges: [{ source: "R1", target: "O1", type: "attacks", inferred: false }],
-        features: { causal_reasoning: { value: 1, status: "valid", evidence: [{ source: "reply", text: reply }] } },
-      }, null, 2)],
+    user: ["Illustrative user payload using the same synthetic transit example.", JSON.stringify(user, null, 2)],
+    response: ["Manually constructed excerpt. The frozen schema requires all 19 direct features in a complete response.", JSON.stringify(response, null, 2)],
     schema: ["Frozen JSON Schema used to validate the extraction response.", protocol.schema],
   };
   const docButtons = document.querySelectorAll("[data-argument-doc]");
