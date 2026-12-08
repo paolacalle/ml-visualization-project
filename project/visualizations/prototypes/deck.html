@@ -11,7 +11,8 @@
 <link rel="stylesheet" href="css/gallery.css">
 <link rel="stylesheet" href="css/deck.css">
 <link rel="stylesheet" href="css/deck_research.css">
-<noscript><style>.deck:has(:is(.pair-slide, .pipeline-slide, .research-slide):target) > .slide:not(:target), .deck-nav, .deck-progress { display: none; }</style></noscript>
+<link rel="stylesheet" href="css/deck_argumentative.css">
+<noscript><style>.deck:has(:is(.pair-slide, .pipeline-slide, .research-slide, .argument-slide):target) > .slide:not(:target), .deck-nav, .deck-progress { display: none; }</style></noscript>
 <!-- body -->
 <div class="deck-progress" aria-hidden="true"><i></i></div>
 <main class="deck" id="deck">
@@ -466,28 +467,15 @@ Protocol detail: Evan’s comment-level logistic models and the latent ridge exp
   <aside class="notes">Each dot is one opening reply (6,912). Step through: split by outcome, sort by length, then one dot per pair by how much longer the winner was (63% longer won), then only pairs within 50 words (53%), then timing (54% earlier won).</aside>
 </section> -->
 
-<!-- 11 · Fallacies -->
-<section class="slide opening-slide" aria-labelledby="fallacies-title">
-  <div class="slide-head">
-    <p class="eyebrow">Looking for semantic signal</p>
-    <h2 id="fallacies-title">Fallacies looked persuasive until we controlled for length</h2>
-  </div>
-  <div class="chart-box">
-    <div class="chart" data-chart="fallacies"></div>
-    <p class="note">Evan’s fallacy classifier on comments from the same posts. Longer comments contain more of everything, fallacies included.</p>
-  </div>
-  <aside class="notes">Raw, every fallacy type goes with about 1.6–2× higher odds of a delta. Compare comments in the same post at the same length and every odds ratio is about 1. The flags were measuring length.</aside>
-</section>
-
 <!-- 12 · Length matching -->
-<section class="slide" aria-label="Length matching">
+<!-- <section class="slide" aria-label="Length matching">
   <div class="slide-head">
     <p class="eyebrow">Controlling for length</p>
     <h2>Match the lengths and most of the edge disappears, except for links</h2>
   </div>
   <div class="view-body live" data-live="seesaw" data-data="dots"><p class="loading">Loading…</p></div>
   <aside class="notes">Start with “Longer reply” and drag the limit down to 30 words: 63% falls to about 52%. Then switch to “Reply with a link”: it stays near 66%. “Reply with numbers” drops to a coin flip, like length.</aside>
-</section>
+</section> -->
 
 <!-- 13 · Links, hedges, causal -->
 <section class="slide" aria-label="Links, hedging and causal language">
@@ -507,6 +495,22 @@ Protocol detail: Evan’s comment-level logistic models and the latent ridge exp
   </div>
   <aside class="notes">Small but real for links. Hedges are flat. “Because / therefore” words lean slightly negative once length is held fixed, possibly because they pad a reply without adding new content.</aside>
 </section>
+
+
+<!-- 11 · Fallacies -->
+<section class="slide opening-slide" aria-labelledby="fallacies-title">
+  <div class="slide-head">
+    <p class="eyebrow">Looking for semantic signal</p>
+    <h2 id="fallacies-title">Fallacies looked persuasive until we controlled for length</h2>
+  </div>
+  <div class="chart-box">
+    <div class="chart" data-chart="fallacies"></div>
+    <p class="note">Evan’s fallacy classifier on comments from the same posts. Longer comments contain more of everything, fallacies included.</p>
+  </div>
+  <aside class="notes">Raw, every fallacy type goes with about 1.6–2× higher odds of a delta. Compare comments in the same post at the same length and every odds ratio is about 1. The flags were measuring length.</aside>
+</section>
+
+
 
 <!-- 14 · Semantic differences after controlling -->
 <section class="slide" aria-label="Semantic differences after controls">
@@ -528,94 +532,268 @@ Protocol detail: Evan’s comment-level logistic models and the latent ridge exp
   <aside class="notes">This is the interesting “yes.” Replies that restate the post’s own wording win less often; replies that bring a new angle win more. A slightly more positive tone also helps. The gains are small, and the features were chosen on the training pairs, so treat this as exploratory until it is checked on held-out data.</aside>
 </section>
 
-<!-- Argumentative features · extraction -->
-<section class="slide argument-slide" aria-label="How we extract arguments">
+<!-- Explicit argumentative features · motivation -->
+<section class="slide opening-slide argument-slide" id="13" aria-labelledby="arg-motivation">
   <div class="slide-head">
-    <p class="eyebrow">Argumentative features</p>
-    <h2>We turn each reply into a graph and feature scores</h2>
-    <p class="lead">Can these features help predict which reply earns the delta beyond linguistic features, length, and timing?</p>
+    <p class="eyebrow">Explicit Argumentative Features</p>
+    <h2 id="arg-motivation">From implicit patterns to explicit argumentative structure</h2>
+    <p class="lead">Can explicit argumentative features improve our ability to predict and understand persuasion?</p>
   </div>
-  <div class="slide-body argument-body">
-    <div class="argument-flow" role="group" aria-label="Extraction pipeline">
-      <button type="button" data-argument-stage="prompt" aria-pressed="true"><b>Build the prompt</b><span>Original post + reply</span></button>
-      <button type="button" data-argument-stage="annotate" aria-pressed="false"><b>Extract annotations</b><span>Gemini ×3 · GPT ×1</span></button>
-      <button type="button" data-argument-stage="validate" aria-pressed="false"><b>Validate</b><span>Schema, spans, graph</span></button>
-      <button type="button" data-argument-stage="derive" aria-pressed="false"><b>Derive features</b><span>6 graph · 19 direct LLM</span></button>
-      <button type="button" data-argument-stage="aggregate" aria-pressed="false"><b>Aggregate runs</b><span>25 features per reply</span></button>
+  <div class="arg-two">
+    <div class="arg-card">
+      <h3>Implicit representation</h3>
+      <p class="arg-vector" aria-label="Illustrative embedding: minus 0.08, 0.31, minus 0.24, 0.64, and more"><span>−0.08</span><span>0.31</span><span>−0.24</span><span>0.64</span><span>…</span></p>
+      <p class="note">Illustrative embedding values</p>
+      <p>Learned dimensions encode patterns. Probes can help interpret them.</p>
     </div>
-    <div class="argument-stage-detail msg-card" id="argument-stage-detail" aria-live="polite">
-      <p>The prompt builder pairs the original post and one opening reply with the annotation definitions. Delta outcomes are reserved for classifier training and evaluation.</p>
-    </div>
-    <div class="argument-actions">
-      <button type="button" class="argument-control" data-open-argument="argument-prompt">Explore the prompt and schema</button>
-      <span class="note">Select a step to see what goes in and what comes out.</span>
+    <div class="arg-card">
+      <h3>Explicit representation</h3>
+      <ul class="arg-named">
+        <li>Direct rebuttal</li><li>Causal reasoning</li><li>Reasoning development</li><li>Premise count</li>
+      </ul>
+      <p>Named features link model predictions to argumentative characteristics and supporting text.</p>
     </div>
   </div>
-  <aside class="notes">About 40 seconds. Begin with the research question. The annotators extract components, relationships, and evidence-grounded semantic scores from the original post and opening reply. Validation checks the schema, exact source grounding, graph references, and feature statuses. Gemini 2.5 Flash-Lite has three independent runs per reply. GPT-5 Nano has one. Click Aggregate runs if asked about reliability. The primary comparison uses complete Gemini representations, with GPT fallback evaluated separately.</aside>
+  <aside class="notes">Paola · 10 seconds. Embeddings capture learned patterns we can probe. Explicit features let us connect a prediction to named argumentative characteristics and the passages that support them.</aside>
 </section>
 
-<!-- Argumentative features · representation -->
-<section class="slide argument-slide" aria-label="What the 25 features capture">
+<!-- Explicit argumentative features · extraction -->
+<section class="slide opening-slide argument-slide arg-method-slide" id="14" aria-labelledby="arg-extraction">
   <div class="slide-head">
-    <p class="eyebrow">Argumentative features</p>
-    <h2>Graph rules and direct judgments capture different features</h2>
-    <p class="lead">The 25 predictors include 2 counts, 20 strategies, and 3 quality scores.</p>
+    <p class="eyebrow">Extraction Methodology</p>
+    <h2 id="arg-extraction">LLMs as argumentative annotators</h2>
   </div>
-  <div class="slide-body argument-body">
-    <div class="argument-examples">
-      <div class="msg-card">
-        <span class="who">Graph-derived · binary</span>
-        <h3>Direct rebuttal</h3>
-        <div class="argument-graph">
-          <div><b>Reply claim</b><p>Frequent buses can replace car trips and reduce traffic.</p></div>
-          <button type="button" class="argument-control" id="argument-graph-edge" aria-pressed="true" aria-label="Include the attacks relationship">attacks →</button>
-          <div><b>OP claim</b><p>Expanding bus service will do little to reduce traffic.</p></div>
-        </div>
-        <p id="argument-graph-result" aria-live="polite">An attacks edge from the reply to the OP sets direct rebuttal to <b>1</b>.</p>
+  <div class="arg-extract">
+    <div class="arg-card arg-prompts">
+      <h3>Prompts</h3>
+      <dl>
+        <dt>System prompt</dt>
+        <dd>Definitions, scoring rubrics, constraints, and JSON schema.</dd>
+        <dt>User prompt</dt>
+        <dd>Original post and one opening reply. The competing reply and delta outcome are excluded.</dd>
+      </dl>
+      <button type="button" class="argument-control" data-open-argument="argument-prompt" hidden>Explore the prompt and schema</button>
+    </div>
+    <div class="arg-card">
+      <h3>Independent annotations</h3>
+      <p><strong>Gemini 2.5 Flash-Lite</strong> · 3 runs</p>
+      <p><strong>GPT-5 Nano</strong> · 1 run</p>
+      <!-- Full-training repetition_annotators/coverage.parquet, Gemini scheduled prefixes -->
+      <figure class="arg-coverage" aria-labelledby="arg-coverage-caption">
+        <figcaption id="arg-coverage-caption">
+          <strong>Complete training pairs</strong>
+          <p class="note">Gemini · 3,451 pairs</p>
+        </figcaption>
+        <ol class="arg-coverage-bars">
+          <li><span>1 run</span><span class="arg-coverage-track" style="--coverage: 76.0%" aria-hidden="true"></span><strong>76.0%</strong></li>
+          <li><span>2 runs</span><span class="arg-coverage-track" style="--coverage: 84.9%" aria-hidden="true"></span><strong>84.9%</strong></li>
+          <li><span>3 runs</span><span class="arg-coverage-track" style="--coverage: 88.5%" aria-hidden="true"></span><strong>88.5%</strong></li>
+        </ol>
+        <p class="arg-coverage-gain"><strong>+430 complete pairs</strong> vs. one run</p>
+      </figure>
+    </div>
+    <div class="arg-card">
+      <h3>Structured annotation</h3>
+      <figure class="arg-example">
+        <figcaption class="note">Illustrative JSON excerpt · Synthetic transit example</figcaption>
+        <pre class="code-card arg-json"><code><span class="arg-json-group arg-nodes">{ <b>"nodes"</b>: [{"local_id":"O2","source":"op","roles":["claim","premise"],"text":"it would reduce traffic congestion"},
+          {"local_id":"R1","source":"reply","roles":["claim"],"text":"making public transportation free does not guarantee less traffic"}],</span>
+<span class="arg-json-group arg-edges"><b>"edges"</b>: [{"source":"R1","target":"O2","type":"attacks","inferred":false}],</span>
+<span class="arg-json-group arg-semantic"><b>"features"</b>: {"hypothetical_example":{"value":1,"status":"valid","evidence":[{"source":"reply","text":"Imagine a city where buses are free but unreliable."}]}} }</span></code></pre>
+      </figure>
+      <p class="note"><strong>Validation</strong> · Schema, grounded text, graph and score checks</p>
+    </div>
+  </div>
+  <div class="arg-feature-flow">
+    <svg class="arg-flow-line" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M78 0V9H25V20 M75 9V20" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="arg-branches">
+      <div class="arg-branch arg-nodes">
+        <h3>Graph-derived features</h3>
+        <p class="arg-branch-path"><span>Nodes + edges</span><span aria-hidden="true">→</span><span>Argument graph</span><span aria-hidden="true">→</span><span>Deterministic Python rules</span><span aria-hidden="true">→</span><strong>6 features</strong></p>
       </div>
-      <div class="msg-card">
-        <span class="who">Direct LLM · ordinal</span>
-        <h3>Evidence integration</h3>
-        <div class="argument-actions" role="group" aria-label="Evidence integration examples">
-          <button type="button" class="argument-control" data-argument-rubric="0" aria-pressed="false">0 · Weak</button>
-          <button type="button" class="argument-control" data-argument-rubric="1" aria-pressed="false">1 · Partial</button>
-          <button type="button" class="argument-control" data-argument-rubric="2" aria-pressed="true">2 · Integrated</button>
-        </div>
-        <p id="argument-rubric-example" aria-live="polite">A study reports fewer car trips after bus service expanded. That supports the proposal because replacing car trips with bus trips reduces road demand.</p>
+      <div class="arg-branch arg-semantic">
+        <h3>Direct semantic features</h3>
+        <p class="arg-branch-path"><span>Semantic annotations</span><span aria-hidden="true">→</span><span>Validated scores</span><span aria-hidden="true">→</span><strong>19 features</strong></p>
       </div>
     </div>
-    <p class="note">Illustrative transit examples. The study reference is hypothetical.</p>
-    <div class="argument-actions">
-      <span class="argument-math">x<sub>A</sub> − x<sub>B</sub> → regularized logistic regression → P(A wins)</span>
-      <button type="button" class="argument-control" data-open-argument="argument-catalog">Browse all 25 features</button>
+    <svg class="arg-flow-line" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M25 0V8H75V0 M50 8V16 M49.45 13L50 18L50.55 13" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="arg-feature-total">
+      <h3>25 argumentative features per reply</h3>
+      <p>Average valid independent runs within each annotator.</p>
     </div>
   </div>
-  <aside class="notes">About 50 seconds. The LLM supplies the nodes and the attacks edge. Python turns the edge into a binary feature. For evidence integration, the LLM applies a 0–2 rubric and supplies the supporting span. We subtract the averaged features of Reply B from Reply A. The intercept-free logistic model produces complementary probabilities when the replies are swapped. Training uses discussion-grouped folds and fold-local preprocessing. The frozen models are evaluated on separate held-out pairs.</aside>
+  <p class="arg-takeaway">The LLM annotates arguments. A separate model predicts persuasion.</p>
+  <aside class="notes">Paola · 25 seconds. We give the LLM the post and one reply. Three Gemini runs yield 430 more complete training pairs than one. Validated annotations give us six features computed from the graph in Python and nineteen directly scored semantic features. We average valid values within each annotator and use a separate model for prediction.
+
+A pair is complete when all 25 features are valid on both replies. In the matched training-CV comparison, three runs versus one changed log loss by −0.0025 [−0.0066, +0.0015]. The seven-run pilot favored five runs under its stricter reliability and coverage thresholds. The full training schedule used three Gemini runs and one GPT run within its $80 cap.</aside>
 </section>
 
-<!-- Argumentative features · held-out result -->
-<section class="slide argument-slide" aria-label="What the held-out comparison showed">
+<!-- Explicit argumentative features · graph -->
+<section class="slide opening-slide argument-slide" id="15" aria-labelledby="arg-graph-title" data-arg-graph>
   <div class="slide-head">
-    <p class="eyebrow">Argumentative features · held-out evaluation</p>
-    <h2>The held-out comparison showed no clear improvement</h2>
-    <p class="lead">On 705 Gemini-complete pairs, adding all 25 argumentative features to P6 slightly lowered log loss. The interval crossed zero.</p>
+    <p class="eyebrow">Argumentative Graph</p>
+    <h2 id="arg-graph-title">Arguments as components and relationships</h2>
+    <p class="note">Synthetic transit example · Manually annotated</p>
   </div>
-  <div class="slide-body cols-wide argument-body argument-results">
-    <div class="chart-box">
-      <h3>Change in log loss · H10 minus H2</h3>
-      <div class="chart" data-chart="argument-heldout"></div>
-      <p class="note">−0.00146 [−0.01133, +0.00908]. Lower is better. The nominal 95% interval resamples discussions.</p>
+  <div class="arg-two arg-graph-layout">
+    <div class="arg-text">
+      <div class="msg-card op">
+        <span class="who">Original post</span>
+        <p data-arg-source="op"><span data-arg-span="O1" data-roles="claim">Public transportation should be free</span> because <span data-arg-span="O2" data-roles="claim premise">it would reduce traffic congestion</span>.</p>
+      </div>
+      <div class="msg-card reply">
+        <span class="who">Opening reply</span>
+        <p data-arg-source="reply">I agree that reducing congestion is important. However, <span data-arg-span="R1" data-roles="claim">making public transportation free does not guarantee less traffic</span>. <span data-arg-span="R2" data-roles="claim premise">Drivers must switch to public transit for congestion to decrease</span>. <span data-arg-evidence>Imagine a city where buses are free but unreliable.</span> <span data-arg-span="R3" data-roles="claim premise">People would continue driving</span>. Therefore, <span data-arg-span="R4" data-roles="claim conclusion">improving reliability should also be a priority</span>.</p>
+      </div>
+      <dl class="arg-role-list">
+        <div><dt>Claim</dt><dd>Proposition asserted</dd></div>
+        <div><dt>Premise</dt><dd>Supporting reason</dd></div>
+        <div><dt>Evidence</dt><dd>Supporting information</dd></div>
+        <div><dt>Conclusion</dt><dd>Proposition reached through reasoning</dd></div>
+        <div><dt>Question</dt><dd>Argumentative inquiry</dd></div>
+      </dl>
     </div>
-    <div class="msg-card">
-      <h3>Where the models disagreed</h3>
-      <p><b>40</b> pairs were correct only under H10. <b>28</b> were correct only under H2.</p>
-      <p class="note">In one corrected case, H10 raised the actual winner’s pairwise win probability from 44.89% to 52.38%.</p>
-      <div class="argument-actions">
-        <a class="argument-control" href="../prediction_deviation_explorer/index.html" target="_blank" rel="noopener">Open the case explorer ↗</a>
+    <div class="arg-graph-box">
+      <svg class="arg-graph-svg" viewBox="0 0 600 249" role="group" aria-label="Directed graph of the illustrative transit argument">
+        <defs>
+          <marker id="arg-support-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8Z" fill="#16a34a"/></marker>
+          <marker id="arg-attack-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8Z" fill="#dc2626"/></marker>
+        </defs>
+        <g>
+          <g data-arg-edge="supports" data-source="O2" data-target="O1" aria-label="O2 supports O1, explicit"><path d="M365 33H236" marker-end="url(#arg-support-arrow)"/><text x="301" y="25">supports</text></g>
+          <g data-arg-edge="attacks" data-source="R1" data-target="O2" aria-label="R1 attacks O2, explicit"><path d="M478 93V58" marker-end="url(#arg-attack-arrow)"/><text x="514" y="80">attacks</text></g>
+          <g data-arg-edge="supports" data-source="R2" data-target="R1" data-inferred aria-label="R2 supports R1, inferred"><path d="M235 119H364" marker-end="url(#arg-support-arrow)"/><text x="301" y="111">supports</text></g>
+          <g data-arg-edge="supports" data-source="R3" data-target="R4" aria-label="R3 supports R4, explicit"><path d="M235 205H364" marker-end="url(#arg-support-arrow)"/><text x="301" y="197">supports</text></g>
+        </g>
+        <g>
+          <g data-arg-node="O1" class="arg-op-node" transform="translate(10 8)"><rect width="225" height="50" rx="7"/><text x="12" y="21">O1 · Claim</text><text x="12" y="39">Transit should be free</text></g>
+          <g data-arg-node="O2" class="arg-op-node" transform="translate(365 8)"><rect width="225" height="50" rx="7"/><text x="12" y="21">O2 · Claim, premise</text><text x="12" y="39">Free transit reduces congestion</text></g>
+          <g data-arg-node="R2" transform="translate(10 94)"><rect width="225" height="50" rx="7"/><text x="12" y="21">R2 · Claim, premise</text><text x="12" y="39">Drivers must switch to transit</text></g>
+          <g data-arg-node="R1" transform="translate(365 94)"><rect width="225" height="50" rx="7"/><text x="12" y="21">R1 · Claim</text><text x="12" y="39">Free transit needn’t cut traffic</text></g>
+          <g data-arg-node="R3" transform="translate(10 180)"><rect width="225" height="50" rx="7"/><text x="12" y="21">R3 · Claim, premise</text><text x="12" y="39">People would keep driving</text></g>
+          <g data-arg-node="R4" transform="translate(365 180)"><rect width="225" height="50" rx="7"/><text x="12" y="21">R4 · Claim, conclusion</text><text x="12" y="39">Prioritize reliability</text></g>
+        </g>
+      </svg>
+      <p class="note">Blue outline · OP node. Solid arrow · explicit. Dashed arrow · inferred from the text.</p>
+      <ul class="arg-edge-legend" aria-label="Relationship types">
+        <li data-rel="supports"><button type="button" data-arg-filter="supports" aria-pressed="false">Supports</button><span>Gives a reason</span></li>
+        <li data-rel="attacks"><button type="button" data-arg-filter="attacks" aria-pressed="false">Attacks</button><span>Challenges a proposition</span></li>
+        <li data-rel="concedes"><button type="button" data-arg-filter="concedes" aria-pressed="false">Concedes</button><span>Accepts all or part of a point</span></li>
+        <li data-rel="qualifies"><button type="button" data-arg-filter="qualifies" aria-pressed="false">Qualifies</button><span>Narrows scope or adds a condition</span></li>
+        <li data-rel="references"><button type="button" data-arg-filter="references" aria-pressed="false">References</button><span>Engages without a more specific link</span></li>
+      </ul>
+      <p class="note arg-graph-status" data-arg-status role="status"></p>
+    </div>
+  </div>
+  <aside class="notes">Paola · 20 seconds. We mark exact spans that serve argumentative roles. The reply challenges the OP’s traffic premise, so the red arrow points from the reply to the OP. The dashed green arrow is inferred but text-grounded. Select a node or edge to trace it back to the text.</aside>
+</section>
+
+<!-- Explicit argumentative features · numerical features -->
+<section class="slide opening-slide argument-slide" id="16" aria-labelledby="arg-features-title">
+  <div class="slide-head">
+    <p class="eyebrow">Feature Generation</p>
+    <h2 id="arg-features-title">From argumentative annotations to numerical features</h2>
+    <p class="note">Same synthetic transit example · Manually annotated</p>
+  </div>
+  <div class="arg-families">
+    <div><strong>2 Quantity</strong><span>Claim and premise counts</span></div>
+    <div><strong>20 Strategy</strong><span>Binary indicators</span></div>
+    <div><strong>3 Quality</strong><span>Ordinal scores</span></div>
+  </div>
+  <div class="arg-two">
+    <div class="arg-card">
+      <h3>Graph-derived · Direct rebuttal</h3>
+      <p class="arg-mini-edge"><span><b>R1 · Reply</b>Free transit needn’t cut traffic</span><strong>attacks →</strong><span><b>O2 · OP</b>Free transit reduces congestion</span></p>
+      <div>
+        <p>Python checks for a reply-to-OP <b>attacks</b> edge.</p>
+        <p class="arg-value"><code>direct_rebuttal = 1</code></p>
       </div>
     </div>
+    <div class="arg-card">
+      <h3>Direct LLM · Hypothetical example</h3>
+      <p>An imagined scenario that illustrates, supports, or challenges a proposition.</p>
+      <p><mark class="arg-evidence">Imagine a city where buses are free but unreliable.</mark></p>
+      <pre class="code-card arg-json">{"value":1,"status":"valid",
+ "evidence":[{"source":"reply","text":"Imagine a city where buses are free but unreliable."}]}</pre>
+    </div>
   </div>
-  <aside class="notes">About 60–90 seconds with the demo. H2 uses flexible P6, including length and timing. H10 adds all 25 argumentative features. The point estimate favors H10 slightly, but the interval includes both improvement and deterioration. The 40 and 28 counts describe changed decisions at 50%. For the demo, open the explorer’s default corrected case, expand Argumentative quality, select Evidence integration, and click a highlighted passage to show the archived run and evidence. The log-odds breakdown describes model reliance on that case.</aside>
+  <div class="arg-two arg-feature-output">
+    <div class="arg-card"><h3>Reasoning development rubric</h3><p><b>0</b> Little or no reasoning · <b>1</b> Some support with limited explanation · <b>2</b> Explains how reasons justify the position</p><p class="note">Rubric shown without a score for the toy reply.</p></div>
+    <div class="arg-card"><h3>Numerical feature vector</h3><p class="arg-vector-preview"><code>[direct rebuttal 1 · hypothetical example 1 · …]</code></p><p class="note">Two illustrative slots of 25. Logistic regression learns from the numerical features.</p></div>
+  </div>
+  <div class="arg-footer">
+    <p class="note"><strong>Gemini repeatability in training</strong> · Positive agreement was <b>97.2%</b> for direct rebuttal and <b>74.8%</b> for hypothetical example.</p>
+    <button type="button" class="argument-control" data-open-argument="argument-catalog" hidden>Browse all 25 features</button>
+  </div>
+  <aside class="notes">Paola · 20 seconds. Python gets direct rebuttal from the attack edge. The imagined city supports a hypothetical-example score of one. The rubric shows three quality levels. Across real Gemini training runs, direct rebuttal repeated more consistently than hypothetical example.
+
+Positive agreement excludes shared zeros and measures repeatability between runs.</aside>
+</section>
+
+<!-- Explicit argumentative features · results -->
+<section class="slide opening-slide argument-slide" id="17" aria-labelledby="arg-findings-title">
+  <div class="slide-head">
+    <p class="eyebrow">Findings and Limitations</p>
+    <h2 id="arg-findings-title">What do argumentative features add?</h2>
+  </div>
+  <div class="arg-two arg-findings">
+    <div class="arg-card">
+      <h3>Held-out · Small estimated gain from combining features</h3>
+      <p class="note">Same 705 Gemini-complete pairs · Log loss, lower is better</p>
+      <!-- Frozen heldout/evaluation/performance.parquet · gemini_complete, all, log_loss -->
+      <div class="arg-intervals" style="--low:0.56;--range:0.14">
+        <div class="arg-interval-row" style="--value:0.6114912110380866;--lo:0.5799674047324935;--hi:0.6486632317024751"><span>Linguistic P6 (H2)</span><div class="arg-track" aria-hidden="true"></div><span class="arg-interval-value" aria-label="0.61149 [0.57997, 0.64866]">0.61149</span></div>
+        <div class="arg-interval-row" style="--value:0.6572697336118495;--lo:0.6344199402296169;--hi:0.6830197036866128"><span>Argumentative only (H3)</span><div class="arg-track" aria-hidden="true"></div><span class="arg-interval-value" aria-label="0.65727 [0.63442, 0.68302]">0.65727</span></div>
+        <div class="arg-interval-row is-key" style="--value:0.6100333205918922;--lo:0.576466280953681;--hi:0.6456217025516848"><span>Combined (H10)</span><div class="arg-track" aria-hidden="true"></div><span class="arg-interval-value" aria-label="0.61003 [0.57647, 0.64562]">0.61003</span></div>
+        <div class="arg-interval-axis" aria-hidden="true"><div><span>0.56</span><span>0.63</span><span>0.70</span></div></div>
+      </div>
+      <p class="arg-finding-note"><strong>Combined − linguistic</strong> −0.00146 <span class="note">[−0.01133, +0.00908]</span></p>
+      <p class="note">Paired 95% interval crosses zero.</p>
+    </div>
+    <div class="arg-card">
+      <h3>Training CV · Quality carried the clearest signal</h3>
+      <p class="note">3,053 Gemini-complete training pairs · Change in log loss after removal and refit</p>
+      <!-- Training combined_feature_importance/drop_column_importance.parquet · unrestricted p6_raw, log_loss -->
+      <div class="arg-intervals arg-zero" style="--low:-0.004;--range:0.012">
+        <div class="arg-interval-row" style="--value:-0.00022936169093379366;--lo:-0.0013663727433252282;--hi:0.0009410367838902033"><span>Quantity</span><div class="arg-track" aria-hidden="true"></div><span class="arg-interval-value" aria-label="−0.00023 [−0.00137, +0.00094]">−0.00023</span></div>
+        <div class="arg-interval-row" style="--value:6.710686751743022e-05;--lo:-0.003543524244252791;--hi:0.0034712182610002495"><span>Strategies</span><div class="arg-track" aria-hidden="true"></div><span class="arg-interval-value" aria-label="+0.00007 [−0.00354, +0.00347]">+0.00007</span></div>
+        <div class="arg-interval-row is-key" style="--value:0.0033411771007449964;--lo:0.0004118947970596532;--hi:0.006096199022647528"><span>Quality</span><div class="arg-track" aria-hidden="true"></div><span class="arg-interval-value" aria-label="+0.00334 [+0.00041, +0.00610]">+0.00334</span></div>
+        <div class="arg-interval-axis" aria-hidden="true"><div><span>−.004</span><span>0</span><span>+.004</span><span>+.008</span></div></div>
+      </div>
+      <p class="note">Positive values mean removal worsened predictive performance.</p>
+    </div>
+  </div>
+  <ul class="arg-limitations" aria-label="Limitations">
+      <li>Annotation variability and no comprehensive human validation</li>
+    <li>Overlapping information across representations</li>
+    <li>Modest incremental improvement</li>
+  </ul>
+  <p class="note">Intervals use 95% discussion bootstraps. Sources · Frozen held-out evaluation and training-only combined feature importance exports.</p>
+  <aside class="notes">Paola · 25 seconds. On the same held-out pairs, the combined model has slightly lower log loss than linguistic P6 alone. The paired interval crosses zero. Separately, in training cross-validation, dropping quality worsened log loss most clearly. Annotation variability, limited human validation, and overlapping signals temper the conclusion.</aside>
+</section>
+
+<!-- Explicit argumentative features · live case -->
+<section class="slide opening-slide argument-slide" id="18" aria-labelledby="arg-case-title">
+  <div class="slide-head">
+    <p class="eyebrow">Live Case Study</p>
+    <h2 id="arg-case-title">Understanding differences beyond length and timing</h2>
+    <p class="lead">Explore a prediction disagreement on real held-out ChangeMyView replies.</p>
+  </div>
+  <div class="arg-card arg-case">
+    <h3>Compare Linguistic P6 (H2) and Linguistic + Argumentative (H10)</h3>
+    <ol>
+      <li>Choose a disagreement in <b>Prediction transitions</b> and select a pair.</li>
+      <li>Compare both replies and open their argumentative graphs.</li>
+      <li>Select a feature and follow its evidence to the original text. Compare successful annotation runs where they differ.</li>
+      <li>Trace the signed log-odds contributions to the prediction.</li>
+    </ol>
+    <a class="argument-control" href="../prediction_deviation_explorer/index.html" target="_blank" rel="noopener">Open the real-data case explorer ↗</a>
+  </div>
+  <aside class="notes">Paola · 50 seconds. 0–8 s: Open the explorer and keep the H2 versus H10 preset. Choose a disagreement from Prediction transitions, or use the default corrected example. 8–18 s: Compare the two replies and the shared post. 18–32 s: Show both graphs, select Evidence integration or another relevant feature, then click the quoted evidence. 32–40 s: If available, switch between two successful annotation runs and compare their scores and graphs. 40–50 s: Open the log-odds breakdown and trace the contribution that changes the prediction. Contributions explain this model’s score on this pair.</aside>
 </section>
 
 <!-- 18 · Conversation structure -->
@@ -671,6 +849,31 @@ Protocol detail: Evan’s comment-level logistic models and the latent ridge exp
     <p class="note">Pairwise logistic regression, trained on 3,456 pairs. The transparent model includes timing and back-and-forth with the OP.</p>
   </div>
   <aside class="notes">On the held-out pair task, the TF-IDF word model is slightly ahead of the longer-reply rule. These results report accuracy on matched pairs.</aside>
+</section>
+
+<!-- Appendix · Annotation diagnostics and held-out coverage -->
+<section class="slide opening-slide" aria-labelledby="annotation-diagnostics-title">
+  <div class="slide-head">
+    <p class="eyebrow">Appendix · Extraction methodology</p>
+    <h2 id="annotation-diagnostics-title">Annotator diagnostics and coverage</h2>
+  </div>
+  <div class="arg-two">
+    <div class="arg-card">
+      <!-- smoke_v2/report.json and smoke_v2/diagnostic/summary.json -->
+      <h3 class="arg-excluded"><span class="arg-excluded-mark" aria-hidden="true">×</span> <span>Qwen3.7 Flash · Excluded</span></h3>
+      <p><strong>7 of 20</strong> smoke-test tasks passed validation after retries.</p>
+      <p><strong>3 of 4</strong> responses were truncated in a separate diagnostic.</p>
+      <p class="note">Validation failures included schema violations, unmatched spans, and missing reply evidence.</p>
+    </div>
+    <div class="arg-card">
+      <!-- heldout/evaluation/policy_and_cohort_coverage.csv, all cohort -->
+      <h3>Held-out coverage with GPT fallback</h3>
+      <p><strong>705 → 767 complete pairs</strong> out of 807 (87.4% → 95.0%).</p>
+      <p>When Gemini is missing a feature on either reply, use GPT for that feature on both replies if both GPT scores are valid.</p>
+      <p class="note">A complete pair has valid values for all 25 features on both replies.</p>
+    </div>
+  </div>
+  <aside class="notes">The Qwen diagnostics come from two separate smoke-test sets. The held-out counts compare the Gemini-complete and Gemini-first policies on the same 807 pairs.</aside>
 </section>
 
 </main>
