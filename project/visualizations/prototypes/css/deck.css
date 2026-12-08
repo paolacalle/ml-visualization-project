@@ -475,6 +475,18 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .hint kbd { font: inherit; border: 1px solid var(--axis); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
 
 /* closing tips */
+.closing-takeaways {
+  display: grid;
+  gap: clamp(6px, 1vh, 14px);
+  margin: 0;
+  padding-inline-start: 1.2em;
+  max-width: 30em;
+  font-size: var(--s-title);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  list-style: disc;
+}
 .tips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 1.6vw, 28px); }
 .tip-card { border-top: 3px solid var(--win); padding-top: clamp(10px, 1.6vh, 18px); display: grid; gap: 8px; align-content: start; }
 .tip-card b { font-size: var(--s-lead); line-height: 1.25; }
@@ -482,6 +494,7 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .closing-note { margin: 0; font-size: var(--s-body); color: var(--muted); max-width: 60em; }
 .links-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: var(--s-lead); }
 .links-list a { color: var(--ink); text-underline-offset: 4px; }
+.contribution-list { display: grid; gap: 0.6em; padding-inline-start: 1.5em; }
 
 /* fragments: hidden until the presenter advances */
 .fragment { opacity: 0; transform: translateY(8px); transition: opacity 300ms, transform 300ms; }

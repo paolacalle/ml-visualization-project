@@ -777,6 +777,18 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .hint kbd { font: inherit; border: 1px solid var(--axis); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
 
 /* closing tips */
+.closing-takeaways {
+  display: grid;
+  gap: clamp(6px, 1vh, 14px);
+  margin: 0;
+  padding-inline-start: 1.2em;
+  max-width: 30em;
+  font-size: var(--s-title);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  list-style: disc;
+}
 .tips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 1.6vw, 28px); }
 .tip-card { border-top: 3px solid var(--win); padding-top: clamp(10px, 1.6vh, 18px); display: grid; gap: 8px; align-content: start; }
 .tip-card b { font-size: var(--s-lead); line-height: 1.25; }
@@ -2177,7 +2189,11 @@ Positive agreement excludes shared zeros and measures repeatability between runs
 <section class="slide" aria-label="Closing thoughts">
   <div class="slide-head">
     <p class="eyebrow">Closing thoughts</p>
-    <h2>Length and timing set a strong baseline</h2>
+    <ul class="closing-takeaways">
+      <li><strong>Simple predictors are surprisingly powerful.</strong> Length and timing set a strong baseline.</li>
+      <li><strong>Richer representations provide complementary but overlapping information.</strong> Additional complexity does not automatically translate into substantial predictive improvements.</li>
+      <li><strong>Visualization helps reveal what aggregate metrics cannot.</strong> We can investigate individual arguments, compare representations, identify annotation discrepancies, and explain prediction differences.</li>
+    </ul>
   </div>
   <div class="slide-body">
     <p class="lead">Argument graphs let us inspect what individual replies do. The held-out comparison leaves open how much those features improve prediction.</p>
