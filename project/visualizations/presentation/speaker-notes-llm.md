@@ -1,8 +1,8 @@
-# Speaker notes: fallacy model and LLM section (slides 13–16)
+# Speaker notes: fallacy model and LLM section (slides 12–15)
 
 Arc: easy counted features → model-extracted features (fallacies) → full LLM → what the LLM actually encodes. Throughline: length and timing win; the task is hard because a delta is one person’s volatile decision.
 
-## 13 · A fallacy model’s tags looked persuasive…
+## 12 · A fallacy model’s tags looked persuasive…
 
 **We tried “easy” counted features. Next step up: features a model extracts. Test case: logical fallacies. Result: length is still king.**
 
@@ -29,7 +29,7 @@ Arc: easy counted features → model-extracted features (fallacies) → full LLM
 
 - Hand-picked or model-extracted, length wins. So skip the picking: let an LLM read the whole reply.
 
-## 14 · Does an LLM see more than our features do?
+## 13 · Does an LLM see more than our features do?
 
 **Go all the way: give the LLM the whole reply. Same result. So reframe: does the LLM fail the way we do, or is the answer just not in the text?**
 
@@ -54,7 +54,7 @@ Arc: easy counted features → model-extracted features (fallacies) → full LLM
 - One fine-tuning fold only: ~2 h per fold; one fold gives 3,340 held-out replies, and all three are scored on the same ones.
 - “Bigger model?” Possible, but the fine-tuned one also lands at ~0.57, and the label itself is noisy.
 
-## 15 · Simple features are easy to find; complex ones are faint
+## 14 · Simple features are easy to find; complex ones are faint
 
 **It doesn’t fail in exactly our way. It shares our simple features strongly, our complex ones only partly, and uses things we haven’t named.**
 
@@ -80,7 +80,7 @@ Arc: easy counted features → model-extracted features (fallacies) → full LLM
 - Linear probes only; nonlinear ones might find more.
 - This is raw data. The controlled version shows the same pattern with lower values.
 
-## 16 · Do the LLM’s main directions line up with our named features?
+## 15 · Do the LLM’s main directions line up with our named features?
 
 **Flip it: start from the LLM’s own main axes of variation and ask how much of each we can name.**
 
