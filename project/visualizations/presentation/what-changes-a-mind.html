@@ -796,6 +796,7 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .closing-note { margin: 0; font-size: var(--s-body); color: var(--muted); max-width: 60em; }
 .links-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: var(--s-lead); }
 .links-list a { color: var(--ink); text-underline-offset: 4px; }
+.contribution-list { display: grid; gap: 0.6em; padding-inline-start: 1.5em; }
 
 /* fragments: hidden until the presenter advances */
 .fragment { opacity: 0; transform: translateY(8px); transition: opacity 300ms, transform 300ms; }
@@ -2210,6 +2211,19 @@ Positive agreement excludes shared zeros and measures repeatability between runs
     <li>Paper: Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), <a href="https://www.cs.cornell.edu/~cristian/pdfs/winning_arguments.pdf" target="_blank" rel="noopener">“Winning Arguments,”</a> WWW 2016</li>
   </ul>
   <aside class="notes">The gallery has all nine views, including ones we skipped (one day on the subreddit, topics, word markers).</aside>
+</section>
+
+<!-- Team contributions -->
+<section class="slide opening-slide" aria-labelledby="contributions-title">
+  <div class="slide-head">
+    <h2 id="contributions-title">Team contributions</h2>
+  </div>
+  <ol class="lead contribution-list">
+    <li><strong>George Buck</strong> — Initial exploratory data analysis and baseline models</li>
+    <li><strong>Paola Calle</strong> — Data engineering pipeline, explicit LLM signals, and the politeness and sentiment model</li>
+    <li><strong>Evan Powell</strong> — Logical fallacy classifier and implicit LLM model</li>
+    <li><strong>David Lopez</strong> — Deterministic models</li>
+  </ol>
 </section>
 
 <!-- Appendix · Held-out pair accuracy -->
