@@ -15,26 +15,26 @@
 <main class="deck" id="deck">
 
 <!-- 1 · Title -->
-<section class="slide title-slide" aria-label="Title">
-  <p class="eyebrow">r/ChangeMyView · persuasion in online discussion</p>
-  <h1>Anatomy of an Argument</h1>
-  <p class="lead"><em>A visual investigation of persuasion through machine learning.</em></p>
-  <p class="team">Team 18 · Paola Calle · Evan Powell · George Buck · David Lopez</p>
+<section class="slide opening-slide centered" aria-labelledby="deck-title">
+  <div class="slide-head">
+    <p class="eyebrow">r/ChangeMyView · persuasion in online discussion</p>
+    <h1 id="deck-title">Anatomy of an Argument</h1>
+    <p class="lead">A visual investigation of persuasion through machine learning.</p>
+  </div>
+  <p class="note">Team 18 · Paola Calle · Evan Powell · George Buck · David Lopez</p>
   <aside class="notes">Introduce the team. Keys: arrow keys or a clicker move through slides; N shows these notes; F is full screen; T switches light and dark.</aside>
 </section>
 
 <!-- 2 · Research question -->
-<section class="slide statement" aria-label="Research question">
-  <p class="eyebrow">Main Research Question</p>
-
-  <p class="big-q">
-    What kinds of arguments are more likely to change someone’s mind?
-  </p>
-
-  <p class="lead">
-    Can <b>different representations of an argument</b> help us
-    better predict and understand persuasion?
-  </p>
+<section class="slide opening-slide centered" aria-labelledby="research-question-title">
+  <div class="slide-head">
+    <p class="eyebrow">Main Research Question</p>
+    <h2 id="research-question-title">What kinds of arguments are more likely to change someone’s mind?</h2>
+    <p class="lead">
+      Can <b>different representations of an argument</b> improve our ability
+      to predict and understand persuasion?
+    </p>
+  </div>
 
   <aside class="notes">
     Our goal is twofold: to investigate whether different
@@ -44,27 +44,30 @@
   </aside>
 </section>
 
-<!-- 3 · What is CMV -->
-<section class="slide" aria-label="What is ChangeMyView">
+<!-- 3 · Measuring persuasion -->
+<section class="slide opening-slide cmv-slide" aria-labelledby="cmv-title">
   <div class="slide-head">
     <p class="eyebrow">The data</p>
-    <h2>On r/ChangeMyView, people post a view and ask others to change it</h2>
+    <h2 id="cmv-title">How ChangeMyView Measures Persuasion</h2>
+    <p class="lead">Our data comes from Reddit threads in r/ChangeMyView.</p>
   </div>
   <div class="slide-body cols-2">
-    <ol class="steps-list">
-      <li>The original poster (OP) states a view and their reasons.</li>
-      <li>Other users reply with counterarguments.</li>
-      <li>If a reply changes the OP’s mind, the OP awards it a delta (Δ). A bot, DeltaBot, records it.</li>
-    </ol>
-    <div class="thread" aria-label="A real exchange from the dataset">
-      <div class="msg-card op"><span class="who">OP · the post</span><p>“I believe we have reached a sort of wall in technological advancements and that every technology that is possible has been achieved.”</p></div>
-      <div class="msg-card won reply"><span class="who">Reply · won a delta</span><p>“Here is a list of emerging technologies. [link to Wikipedia] I think it’s pretty clear that there is still much left to be accomplished.”</p></div>
-      <div class="msg-card op award"><span class="who">OP · awards the delta</span><p>“Δ This one, just read all of those and found them interesting. I no longer can see myself thinking that there will be no more advancement…”</p></div>
-      <p class="note">A real exchange from the dataset, trimmed.</p>
+    <div>
+      <ol class="steps-list">
+        <li>The original poster (OP) presents a viewpoint.</li>
+        <li>Other users respond with counterarguments.</li>
+        <li>The OP awards a delta (Δ) when a reply changes their view.</li>
+      </ol>
+      <p class="cmv-takeaway">A delta is our observable proxy for persuasion.</p>
+    </div>
+    <div class="thread" role="group" aria-label="A real exchange from the dataset">
+      <div class="msg-card op"><span class="who">Original post</span><p>“I believe we have reached a sort of wall in technological advancements and that every technology that is possible has been achieved.”</p></div>
+      <div class="msg-card won reply"><span class="who">Reply · Won a delta</span><p>“Here is a list of emerging technologies. [link to Wikipedia] I think it’s pretty clear that there is still much left to be accomplished.”</p></div>
+      <div class="msg-card op award"><span class="who">OP · Awards delta</span><p>“Δ This one, just read all of those and found them interesting. I no longer can see myself thinking that there will be no more advancement…”</p></div>
     </div>
   </div>
-  <p class="slide-source">Data: Cornell ChangeMyView corpus, 2013–2015, released with Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), “Winning Arguments,” WWW 2016.</p>
-  <aside class="notes">A delta is the subreddit’s signal that a view changed. It is our label. Note the winning reply here is just a link plus one sentence; we come back to links later.</aside>
+  <p class="note">A real exchange from the Cornell ChangeMyView corpus (2013–2015), trimmed. Tan et al. (2016), “Winning Arguments,” WWW 2016.</p>
+  <aside class="notes">A delta is the subreddit’s signal that a view changed. DeltaBot records it, and we use it as our label. Note the winning reply here is just a link plus one sentence; we come back to links later.</aside>
 </section>
 
 <!-- 4 · Pairs -->
@@ -118,7 +121,7 @@
   <aside class="notes">The raw files are one JSON object per discussion with every comment in a flat list that points to its parent. Paola’s pipeline maps those to relational tables, loads them into a shared PostgreSQL database, and keeps the full text in a separate store joined by IDs, so the team can query structure without loading every discussion.</aside>
 </section>
 
-<!-- 6 · Thread growth -->
+<!-- 6 · Thread growth
 <section class="slide" aria-label="Thread growth">
   <div class="slide-head">
     <p class="eyebrow">Visualizing the data</p>
@@ -126,7 +129,7 @@
   </div>
   <div class="view-body live" data-live="timelapse" data-data="threads"><p class="loading">Loading…</p></div>
   <aside class="notes">Press Play. The post is at the center; each ring outward is a reply to a reply. Dark dots are the OP. When the OP awards a delta, a blue line traces back to the post. This is the nested structure from the database slide, drawn.</aside>
-</section>
+</section> -->
 
 <!-- 7 · Poll -->
 <section class="slide statement" aria-label="Poll">

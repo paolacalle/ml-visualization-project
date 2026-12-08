@@ -320,7 +320,7 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .slide > * { min-width: 0; }
 .slide-head { display: grid; gap: clamp(6px, 1vh, 14px); }
 .eyebrow { margin: 0; font-size: var(--s-small); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--win); }
-.slide h2 { margin: 0; font-size: var(--s-title); line-height: 1.12; letter-spacing: -0.02em; font-weight: 700; color: var(--ink); max-width: 30em; }
+.slide h2, .opening-slide h1 { margin: 0; font-size: var(--s-title); line-height: 1.12; letter-spacing: -0.02em; font-weight: 700; color: var(--ink); max-width: 30em; }
 .lead { margin: 0; font-size: var(--s-lead); line-height: 1.45; color: var(--ink-2); max-width: 52em; }
 .slide p { text-wrap: pretty; }
 .slide-body { flex: 1; min-height: 0; display: grid; gap: clamp(16px, 3vw, 64px); align-content: start; padding-top: clamp(4px, 3vh, 40px); }
@@ -330,20 +330,27 @@ main.deck { position: fixed; inset: 0; padding: 0; }
   font-size: var(--s-small); line-height: 1.4; color: var(--muted); }
 .slide-source a { color: inherit; }
 
-/* title and statement slides */
-.title-slide { justify-content: center; }
-.title-slide h1 { margin: 0; font-size: clamp(44px, 6.4vw, 140px); line-height: 1; letter-spacing: -0.035em; font-weight: 700; }
-.title-slide .lead { font-size: clamp(20px, 2vw, 44px); color: var(--ink-2); }
-.title-slide .team { margin: clamp(24px, 6vh, 80px) 0 0; font-size: var(--s-body); color: var(--muted); }
+/* opening slides */
+.opening-slide {
+  --gutter: clamp(20px, 3vw, 64px);
+  --s-title: clamp(28px, 3vw, 64px);
+  gap: clamp(12px, 2vh, 28px);
+  padding-top: clamp(24px, 4vh, 60px);
+  overflow-y: auto;
+}
+.opening-slide .eyebrow { font-size: clamp(14px, 1.5vw, 26px); font-weight: 500; letter-spacing: 0.035em; }
+.opening-slide > .note { font-size: clamp(13px, 1.15vw, 22px); line-height: 1.4; }
+.opening-slide.centered { justify-content: safe center; padding-block: clamp(52px, 8vh, 96px); }
+.opening-slide.centered > .slide-head { justify-items: center; }
+.opening-slide.centered > :is(.slide-head, .note) { text-align: center; }
+
+/* statement slides */
 .delta-mark { color: var(--win); }
 .statement { justify-content: center; }
 .statement .big-q { margin: 0; font-size: clamp(32px, 4vw, 86px); line-height: 1.1; letter-spacing: -0.025em; font-weight: 700; max-width: 18em; }
 .statement .lead { margin-top: clamp(12px, 3vh, 40px); }
 
-/* lists and cards */
-.steps-list { margin: 0; padding: 0; list-style: none; display: grid; gap: clamp(14px, 2.6vh, 32px); counter-reset: s; }
-.steps-list li { counter-increment: s; display: grid; grid-template-columns: 2.2em minmax(0, 1fr); gap: 0.6em; font-size: var(--s-lead); line-height: 1.4; color: var(--ink); }
-.steps-list li::before { content: counter(s); font-weight: 700; color: var(--win); font-variant-numeric: tabular-nums; }
+/* message cards */
 .thread { display: grid; gap: clamp(10px, 1.6vh, 20px); }
 .msg-card { border: 1px solid var(--grid); border-left: 4px solid var(--axis); border-radius: 8px; background: var(--panel);
   padding: clamp(10px, 1.6vh, 18px) clamp(12px, 1.2vw, 22px); display: grid; gap: 6px; }
@@ -356,6 +363,50 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .msg-card.award { margin-left: clamp(32px, 4vw, 80px); }
 .pair-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(14px, 1.6vw, 32px); }
 .note { margin: 0; font-size: var(--s-small); color: var(--muted); }
+
+/* ChangeMyView persuasion slide */
+.cmv-slide {
+  --step-size: clamp(17px, 1.8vw, 34px);
+  --excerpt-size: clamp(16px, min(1.65vw, 3.25vh), 30px);
+}
+.cmv-slide .slide-body {
+  flex: none;
+  align-items: start;
+  padding-top: 0;
+  gap: clamp(18px, 1.65vw, 40px);
+}
+.cmv-slide .steps-list {
+  display: grid;
+  gap: clamp(14px, 4.5vh, 40px);
+  margin: 0;
+  padding-inline-start: 1.3em;
+  font-size: var(--step-size);
+  line-height: 1.4;
+}
+.cmv-slide .steps-list li::marker { content: counter(list-item) "  "; color: var(--win); font-weight: 500; }
+.cmv-takeaway {
+  margin: clamp(18px, 5.5vh, 56px) 0 0;
+  border-top: 1px solid var(--axis);
+  padding-top: clamp(16px, 5.5vh, 56px);
+  color: var(--win);
+  font-size: calc(var(--step-size) * 1.08);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.cmv-slide .thread { gap: clamp(8px, 1.7vh, 22px); }
+.cmv-slide .msg-card {
+  border-block: 0;
+  border-right: 0;
+  border-left-width: 5px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 5%, var(--bg));
+  padding-block: clamp(8px, 1.3vh, 16px);
+  gap: 2px;
+}
+.cmv-slide .msg-card p { font-size: var(--excerpt-size); font-weight: 400; line-height: 1.32; }
+.cmv-slide .who { font-size: clamp(14px, 1.45vw, 26px); font-weight: 500; line-height: 1.25; }
+.cmv-slide .reply { margin-left: clamp(12px, 1.5vw, 32px); }
+.cmv-slide .award { margin-left: clamp(24px, 3vw, 64px); }
 
 /* data structure slide */
 .pipeline { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.15fr); gap: clamp(14px, 2vw, 40px); align-items: center; }
@@ -567,26 +618,26 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
 <main class="deck" id="deck">
 
 <!-- 1 · Title -->
-<section class="slide title-slide" aria-label="Title">
-  <p class="eyebrow">r/ChangeMyView · persuasion in online discussion</p>
-  <h1>Anatomy of an Argument</h1>
-  <p class="lead"><em>A visual investigation of persuasion through machine learning.</em></p>
-  <p class="team">Team 18 · Paola Calle · Evan Powell · George Buck · David Lopez</p>
+<section class="slide opening-slide centered" aria-labelledby="deck-title">
+  <div class="slide-head">
+    <p class="eyebrow">r/ChangeMyView · persuasion in online discussion</p>
+    <h1 id="deck-title">Anatomy of an Argument</h1>
+    <p class="lead">A visual investigation of persuasion through machine learning.</p>
+  </div>
+  <p class="note">Team 18 · Paola Calle · Evan Powell · George Buck · David Lopez</p>
   <aside class="notes">Introduce the team. Keys: arrow keys or a clicker move through slides; N shows these notes; F is full screen; T switches light and dark.</aside>
 </section>
 
 <!-- 2 · Research question -->
-<section class="slide statement" aria-label="Research question">
-  <p class="eyebrow">Main Research Question</p>
-
-  <p class="big-q">
-    What kinds of arguments are more likely to change someone’s mind?
-  </p>
-
-  <p class="lead">
-    Can <b>different representations of an argument</b> help us
-    better predict and understand persuasion?
-  </p>
+<section class="slide opening-slide centered" aria-labelledby="research-question-title">
+  <div class="slide-head">
+    <p class="eyebrow">Main Research Question</p>
+    <h2 id="research-question-title">What kinds of arguments are more likely to change someone’s mind?</h2>
+    <p class="lead">
+      Can <b>different representations of an argument</b> improve our ability
+      to predict and understand persuasion?
+    </p>
+  </div>
 
   <aside class="notes">
     Our goal is twofold: to investigate whether different
@@ -596,27 +647,30 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
   </aside>
 </section>
 
-<!-- 3 · What is CMV -->
-<section class="slide" aria-label="What is ChangeMyView">
+<!-- 3 · Measuring persuasion -->
+<section class="slide opening-slide cmv-slide" aria-labelledby="cmv-title">
   <div class="slide-head">
     <p class="eyebrow">The data</p>
-    <h2>On r/ChangeMyView, people post a view and ask others to change it</h2>
+    <h2 id="cmv-title">How ChangeMyView Measures Persuasion</h2>
+    <p class="lead">Our data comes from Reddit threads in r/ChangeMyView.</p>
   </div>
   <div class="slide-body cols-2">
-    <ol class="steps-list">
-      <li>The original poster (OP) states a view and their reasons.</li>
-      <li>Other users reply with counterarguments.</li>
-      <li>If a reply changes the OP’s mind, the OP awards it a delta (Δ). A bot, DeltaBot, records it.</li>
-    </ol>
-    <div class="thread" aria-label="A real exchange from the dataset">
-      <div class="msg-card op"><span class="who">OP · the post</span><p>“I believe we have reached a sort of wall in technological advancements and that every technology that is possible has been achieved.”</p></div>
-      <div class="msg-card won reply"><span class="who">Reply · won a delta</span><p>“Here is a list of emerging technologies. [link to Wikipedia] I think it’s pretty clear that there is still much left to be accomplished.”</p></div>
-      <div class="msg-card op award"><span class="who">OP · awards the delta</span><p>“Δ This one, just read all of those and found them interesting. I no longer can see myself thinking that there will be no more advancement…”</p></div>
-      <p class="note">A real exchange from the dataset, trimmed.</p>
+    <div>
+      <ol class="steps-list">
+        <li>The original poster (OP) presents a viewpoint.</li>
+        <li>Other users respond with counterarguments.</li>
+        <li>The OP awards a delta (Δ) when a reply changes their view.</li>
+      </ol>
+      <p class="cmv-takeaway">A delta is our observable proxy for persuasion.</p>
+    </div>
+    <div class="thread" role="group" aria-label="A real exchange from the dataset">
+      <div class="msg-card op"><span class="who">Original post</span><p>“I believe we have reached a sort of wall in technological advancements and that every technology that is possible has been achieved.”</p></div>
+      <div class="msg-card won reply"><span class="who">Reply · Won a delta</span><p>“Here is a list of emerging technologies. [link to Wikipedia] I think it’s pretty clear that there is still much left to be accomplished.”</p></div>
+      <div class="msg-card op award"><span class="who">OP · Awards delta</span><p>“Δ This one, just read all of those and found them interesting. I no longer can see myself thinking that there will be no more advancement…”</p></div>
     </div>
   </div>
-  <p class="slide-source">Data: Cornell ChangeMyView corpus, 2013–2015, released with Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), “Winning Arguments,” WWW 2016.</p>
-  <aside class="notes">A delta is the subreddit’s signal that a view changed. It is our label. Note the winning reply here is just a link plus one sentence; we come back to links later.</aside>
+  <p class="note">A real exchange from the Cornell ChangeMyView corpus (2013–2015), trimmed. Tan et al. (2016), “Winning Arguments,” WWW 2016.</p>
+  <aside class="notes">A delta is the subreddit’s signal that a view changed. DeltaBot records it, and we use it as our label. Note the winning reply here is just a link plus one sentence; we come back to links later.</aside>
 </section>
 
 <!-- 4 · Pairs -->
@@ -670,7 +724,7 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
   <aside class="notes">The raw files are one JSON object per discussion with every comment in a flat list that points to its parent. Paola’s pipeline maps those to relational tables, loads them into a shared PostgreSQL database, and keeps the full text in a separate store joined by IDs, so the team can query structure without loading every discussion.</aside>
 </section>
 
-<!-- 6 · Thread growth -->
+<!-- 6 · Thread growth
 <section class="slide" aria-label="Thread growth">
   <div class="slide-head">
     <p class="eyebrow">Visualizing the data</p>
@@ -678,7 +732,7 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
   </div>
   <div class="view-body live" data-live="timelapse" data-data="threads"><p class="loading">Loading…</p></div>
   <aside class="notes">Press Play. The post is at the center; each ring outward is a reply to a reply. Dark dots are the OP. When the OP awards a delta, a blue line traces back to the post. This is the nested structure from the database slide, drawn.</aside>
-</section>
+</section> -->
 
 <!-- 7 · Poll -->
 <section class="slide statement" aria-label="Poll">
