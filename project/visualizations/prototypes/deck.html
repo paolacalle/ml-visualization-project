@@ -370,84 +370,89 @@
 </section>
 
 <!-- 9 · Research approach -->
-<section class="slide opening-slide research-slide" id="9" aria-labelledby="approach-title" data-research-motion>
+<section class="slide opening-slide research-slide approach-slide" id="9" aria-labelledby="approach-title" data-research-motion>
   <div class="slide-head">
     <p class="eyebrow">Our Approach</p>
     <h2 id="approach-title">Beyond Length and Timing</h2>
-    <p class="lead">Can richer representations improve our ability to predict and understand persuasion?</p>
+    <p class="lead" data-research-reveal>Length and timing are <strong>powerful predictors</strong>, but reveal relatively little about argumentative content.</p>
   </div>
   <div class="approach-map">
-    <p class="approach-node" data-research-reveal><strong>Baseline</strong><span>Reply Length + Reply Timing</span></p>
-    <ol class="approach-stages" aria-label="Shared pairwise methodology">
-      <li class="approach-stage">
-        <h3 data-research-reveal style="--reveal-at: 420ms">Feature Generation</h3>
-        <div>
-          <ul class="approach-grid" aria-label="Four feature sources">
-            <li data-research-reveal style="--reveal-at: 520ms"><h4>Deterministic Features</h4><p>Observable, rule-based writing characteristics.</p></li>
-            <li data-research-reveal style="--reveal-at: 750ms"><h4>Semantic Features</h4><p>Pretrained linguistic features.</p></li>
-            <li data-research-reveal style="--reveal-at: 980ms"><h4>Latent Features + PCA</h4><p>Implicit learned representations.</p></li>
-            <li data-research-reveal style="--reveal-at: 1210ms"><h4>Explicit Argumentative Features</h4><p>LLM- and graph-derived reasoning, strategies, and quality.</p></li>
-          </ul>
-          <p class="note approach-options" data-research-reveal style="--reveal-at: 1450ms">Use feature sets individually or in combination.</p>
-        </div>
-      </li>
-      <li class="approach-stage" data-research-reveal style="--reveal-at: 1690ms">
-        <h3>Pairwise Representation</h3>
+    <section class="approach-sources" aria-labelledby="approach-sources-title">
+      <h3 id="approach-sources-title" data-research-reveal style="--reveal-at: 420ms">Feature Generation</h3>
+      <ul class="approach-grid" aria-label="Four feature sources">
+        <li data-research-reveal style="--reveal-at: 520ms"><h4>Deterministic Features</h4><p>Observable, rule-based writing characteristics.</p></li>
+        <li data-research-reveal style="--reveal-at: 750ms"><h4>Semantic Features</h4><p>Pretrained linguistic features.</p></li>
+        <li data-research-reveal style="--reveal-at: 980ms"><h4>Latent Features + PCA</h4><p>Implicit learned representations.</p></li>
+        <li data-research-reveal style="--reveal-at: 1210ms"><h4>Explicit Argumentative Features</h4><p>LLM- and graph-derived reasoning, strategies, and quality.</p></li>
+      </ul>
+      <p class="note approach-options" data-research-reveal style="--reveal-at: 1450ms">Feature sets can be used individually or in combination.</p>
+    </section>
+    <div class="approach-method">
+      <section class="approach-stage" aria-labelledby="approach-prediction-title" data-research-reveal style="--reveal-at: 1710ms">
+        <h3 id="approach-prediction-title">Pairwise Prediction</h3>
         <div class="approach-panel">
-          <span class="approach-arrow" aria-hidden="true">→</span>
-          <p class="note">Reply feature vectors</p>
-          <div class="approach-vectors">
-            <div>Reply A <i>x</i><sub>A</sub></div>
-            <div>Reply B <i>x</i><sub>B</sub></div>
+          <div class="approach-flow">
+            <span>Feature differences</span><span class="approach-arrow" aria-hidden="true">→</span>
+            <strong>Logistic regression</strong><span class="approach-arrow" aria-hidden="true">→</span>
+            <span><math aria-label="Probability that A wins"><mi>P</mi><mo>(</mo><mtext>A wins</mtext><mo>)</mo></math></span>
           </div>
-          <div data-research-reveal style="--reveal-at: 2050ms">
-            <p class="note">Signed feature difference</p>
-            <math display="block" aria-label="Delta x equals x sub A minus x sub B">
-              <mi>Δ</mi><mi>x</mi><mo>=</mo><msub><mi>x</mi><mi>A</mi></msub><mo>−</mo><msub><mi>x</mi><mi>B</mi></msub>
-            </math>
-          </div>
-        </div>
-      </li>
-      <li class="approach-stage" data-research-reveal style="--reveal-at: 2470ms">
-        <h3>Prediction</h3>
-        <div class="approach-panel">
-          <span class="approach-arrow" aria-hidden="true">→</span>
-          <p><strong>Regularized logistic regression</strong></p>
-          <math display="block" aria-label="The probability that A wins equals the sigmoid of w transpose delta x">
-            <mi>P</mi><mo>(</mo><mtext>A wins</mtext><mo>)</mo><mo>=</mo><mi>σ</mi><mo>(</mo><msup><mi>w</mi><mi mathvariant="normal">T</mi></msup><mi>Δ</mi><mi>x</mi><mo>)</mo>
-          </math>
-          <math display="block" aria-label="Equivalently, one divided by one plus e raised to the negative dot product of the weights and the reply feature difference">
-            <mo>=</mo><mfrac>
-              <mn>1</mn>
-              <mrow><mn>1</mn><mo>+</mo><msup><mi mathvariant="normal">e</mi>
-                <mrow><mo>−</mo><msup><mi>w</mi><mi mathvariant="normal">T</mi></msup><mo>(</mo><msub><mi>x</mi><mi>A</mi></msub><mo>−</mo><msub><mi>x</mi><mi>B</mi></msub><mo>)</mo></mrow>
-              </msup></mrow>
-            </mfrac>
-          </math>
-          <div class="approach-where">
-            <p><strong>Where</strong></p>
-            <dl class="approach-definitions">
-              <dt><math><msub><mi>x</mi><mi>A</mi></msub><mo>,</mo><msub><mi>x</mi><mi>B</mi></msub></math></dt>
-              <dd>Feature vectors of the two replies.</dd>
-              <dt><math><mi>w</mi></math></dt>
-              <dd>Learned feature weights.</dd>
-              <dt><math><mi>σ</mi></math></dt>
-              <dd>Sigmoid function.</dd>
-            </dl>
+          <div class="approach-equations" role="group" aria-label="Intercept-free pairwise logistic regression">
+            <div class="approach-formulas">
+              <p class="note">Intercept-free pairwise example</p>
+              <math display="block" aria-label="Delta x equals x sub A minus x sub B">
+                <mi>Δ</mi><mi>x</mi><mo>=</mo><msub><mi>x</mi><mi>A</mi></msub><mo>−</mo><msub><mi>x</mi><mi>B</mi></msub>
+              </math>
+              <math display="block" aria-label="The probability that A wins equals the sigmoid of w transpose delta x">
+                <mi>P</mi><mo>(</mo><mtext>A wins</mtext><mo>)</mo><mo>=</mo><mi>σ</mi><mo>(</mo><msup><mi>w</mi><mi mathvariant="normal">T</mi></msup><mi>Δ</mi><mi>x</mi><mo>)</mo>
+              </math>
+              <math display="block" aria-label="Equivalently, one divided by one plus e raised to the negative dot product of the weights and the reply feature difference">
+                <mo>=</mo><mfrac>
+                  <mn>1</mn>
+                  <mrow><mn>1</mn><mo>+</mo><msup><mi mathvariant="normal">e</mi>
+                    <mrow><mo>−</mo><msup><mi>w</mi><mi mathvariant="normal">T</mi></msup><mo>(</mo><msub><mi>x</mi><mi>A</mi></msub><mo>−</mo><msub><mi>x</mi><mi>B</mi></msub><mo>)</mo></mrow>
+                  </msup></mrow>
+                </mfrac>
+              </math>
+            </div>
+            <div class="approach-where">
+              <p><strong>Where</strong></p>
+              <dl class="approach-definitions">
+                <dt><math><msub><mi>x</mi><mi>A</mi></msub><mo>,</mo><msub><mi>x</mi><mi>B</mi></msub></math></dt>
+                <dd>Feature vectors of the two replies.</dd>
+                <dt><math><mi>w</mi></math></dt>
+                <dd>Learned feature weights.</dd>
+                <dt><math><mi>σ</mi></math></dt>
+                <dd>Sigmoid function.</dd>
+              </dl>
+            </div>
           </div>
         </div>
-      </li>
-      <li class="approach-stage" data-research-reveal style="--reveal-at: 3050ms">
-        <h3>Evaluation</h3>
-        <div class="approach-panel approach-objective">
-          <span class="approach-arrow" aria-hidden="true">→</span>
-          <p>Predictive Performance + Interpretability</p>
+      </section>
+      <section class="approach-stage" aria-labelledby="approach-evaluation-title" data-research-reveal style="--reveal-at: 2430ms">
+        <h3 id="approach-evaluation-title">Evaluation Methodology</h3>
+        <div class="approach-evaluation">
+          <div class="approach-panel approach-protocol">
+            <p><strong>Discussion-grouped cross-validation</strong> + held-out evaluation for selected models</p>
+            <p class="note">Cohorts, folds, and metrics vary across reply-level and pair-level experiments.</p>
+          </div>
+          <div class="approach-goals" data-research-reveal style="--reveal-at: 2920ms">
+            <div class="approach-panel">
+              <h4>Predictive Performance</h4>
+              <ul><li>ROC-AUC</li><li>Accuracy</li><li>Log loss</li></ul>
+            </div>
+            <div class="approach-panel">
+              <h4>Interpretability</h4>
+              <ul><li>Feature importance</li><li>Model disagreements</li><li>Case studies</li></ul>
+            </div>
+          </div>
         </div>
-      </li>
-    </ol>
+      </section>
+    </div>
   </div>
   <div class="research-controls"><button type="button" data-research-replay hidden>Replay reveal</button></div>
-  <aside class="notes">Paola · 20 seconds. We start with length and timing, then test richer feature sets individually or in combination. For each matched pair, we subtract B’s feature vector from A’s. Regularized logistic regression predicts the probability A wins. We look at predictive performance and interpretability.</aside>
+  <aside class="notes">Paola · 20 seconds. Richer features let us examine the content beyond length and timing. In the pairwise example, logistic regression scores the signed difference between replies. We group cross-validation by discussion and use separate held-out pairs for selected models. We assess predictive performance and look at what drives predictions.
+
+Protocol detail: Evan’s comment-level logistic models and the latent ridge experiments use five post-grouped folds. Latent experiments report pooled and within-post ROC-AUC on comment scores. Selected linguistic and argumentative pairwise models also have an independent held-out evaluation. The equation shows a zero-intercept pairwise model.</aside>
 </section>
 
 <!-- Step by step (hidden) -->

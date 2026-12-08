@@ -6,6 +6,7 @@
   const replay = slide.querySelector("[data-pipeline-replay]");
   const layer = slide.querySelector(".pipeline-flight-layer");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const playbackSpeed = 2.5;
   const reveals = {
     archive: 0,
     validation: 1800,
@@ -25,8 +26,8 @@
 
   function animate(element, frames, delay, duration) {
     const animation = element.animate(frames, {
-      delay,
-      duration,
+      delay: delay / playbackSpeed,
+      duration: duration / playbackSpeed,
       fill: "backwards",
       easing: "cubic-bezier(.25,.65,.3,1)",
     });

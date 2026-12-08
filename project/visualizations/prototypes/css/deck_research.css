@@ -57,80 +57,66 @@
 .chart .bar.model-all { fill: var(--ink); }
 .chart-fallback :is(td, th) { padding-block: .15em; }
 
-.approach-map { display: grid; gap: clamp(11px, 2.2vh, 25px); }
-.approach-node {
-  justify-self: start;
-  margin: 0;
-  padding: .38em .75em;
-  border: 1px solid var(--axis);
-  border-radius: 8px;
-  background: var(--panel);
-  font-size: var(--s-body);
-}
-.approach-node span { margin-inline-start: .5em; color: var(--ink-2); }
-.approach-stages {
-  --stage-gap: clamp(15px, 2.1vw, 36px);
+.approach-slide { gap: clamp(8px, 1.7vh, 22px); }
+.approach-map { display: grid; gap: clamp(10px, 1.8vh, 24px); }
+.approach-sources, .approach-stage, .approach-evaluation { display: grid; align-content: start; gap: clamp(5px, .9vh, 12px); }
+.approach-map h3 { margin: 0; font-size: var(--s-lead); line-height: 1.25; }
+.approach-map h4 { margin: 0; font-size: var(--s-body); line-height: 1.25; }
+.approach-grid, .approach-goals {
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, .93fr);
-  gap: clamp(6px, 1vh, 12px) var(--stage-gap);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.approach-stage { display: grid; grid-template-rows: subgrid; grid-row: span 2; min-width: 0; }
-.approach-stage h3 { align-self: end; margin: 0; font-size: var(--s-lead); line-height: 1.25; }
-.approach-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(6px, .85vw, 14px);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.approach-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
 .approach-grid li, .approach-panel {
-  padding: clamp(8px, .95vw, 20px);
+  padding: clamp(8px, .85vw, 17px);
   border: 1px solid var(--grid);
   border-radius: 8px;
   background: var(--panel);
 }
-.approach-grid h4 { font-size: var(--s-body); line-height: 1.25; }
 .approach-grid p { margin: .25em 0 0; font-size: var(--s-small); color: var(--ink-2); line-height: 1.35; }
-.approach-options { margin-top: .4em; }
-.approach-panel {
-  position: relative;
-  display: grid;
-  gap: clamp(5px, 1vh, 12px);
-  align-content: center;
-  text-align: center;
-  font-size: var(--s-body);
-  line-height: 1.3;
-}
+.approach-method { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); gap: clamp(11px, 1.8vw, 32px); }
 .approach-panel p { margin: 0; }
-.approach-panel math { margin-top: .2em; font-size: clamp(16px, 1.55vw, 30px); }
-.approach-where {
+.approach-panel math { font-size: clamp(16px, 1.5vw, 28px); }
+.approach-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  text-align: center;
+  gap: clamp(3px, .65vw, 12px);
+  font-size: var(--s-body);
+  line-height: 1.25;
+}
+.approach-flow > :is(span:not(.approach-arrow), strong) { padding: .3em .4em; border: 1px solid var(--grid); border-radius: 5px; background: var(--bg); }
+.approach-flow > strong { border-color: var(--win); }
+.approach-arrow { color: var(--muted); }
+.approach-equations {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: clamp(6px, 1vw, 18px);
   border-top: 1px solid var(--grid);
-  padding-top: .4em;
-  text-align: start;
+  margin-top: .5em;
+  padding-top: .45em;
+}
+.approach-formulas { display: grid; align-content: start; gap: .15em; text-align: center; }
+.approach-where {
+  border-inline-start: 1px solid var(--grid);
+  padding-inline-start: clamp(6px, .9vw, 16px);
   font-size: var(--s-small);
+  line-height: 1.35;
   color: var(--ink-2);
 }
-.approach-definitions { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2em .55em; margin: .25em 0 0; }
+.approach-definitions { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .3em .55em; margin: .3em 0 0; }
 .approach-definitions dt { color: var(--ink); }
 .approach-definitions dd { margin: 0; }
-.approach-definitions math { font-size: 1em; margin: 0; }
-.approach-arrow {
-  position: absolute;
-  inset-inline-start: calc(-1 * var(--stage-gap));
-  top: 50%;
-  width: var(--stage-gap);
-  transform: translateY(-50%);
-  color: var(--muted);
-  font-size: var(--s-lead);
+.approach-definitions math { font-size: 1em; }
+.approach-protocol { background: var(--bg); font-size: var(--s-body); line-height: 1.3; }
+.approach-protocol .note { margin-top: .3em; }
+.approach-goals h4 { color: color-mix(in srgb, var(--win) 82%, var(--ink)); }
+.approach-goals ul { margin: .3em 0 0; padding-inline-start: 1.1em; font-size: var(--s-small); line-height: 1.4; color: var(--ink-2); }
+@media (min-width: 901px) and (max-height: 620px) {
+  .approach-slide > .research-controls { position: absolute; top: clamp(24px, 4vh, 60px); right: var(--gutter); }
 }
-.approach-vectors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-.approach-vectors div { padding: .24em .1em; border: 1px solid var(--grid); border-radius: 5px; background: var(--bg); font-size: var(--s-small); }
-.approach-vectors i { margin-inline-start: .18em; }
-.approach-objective { border-color: var(--win); font-weight: 600; }
 
 @media (prefers-reduced-motion: no-preference) {
   .research-playing :is([data-research-reveal], .model-row) { animation: research-fade 440ms ease-out var(--reveal-at, 0ms) backwards; }
@@ -148,7 +134,10 @@
   .poll-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
-  .approach-stages { grid-template-columns: minmax(0, 1fr); }
-  .approach-stage { grid-row: auto; grid-template-rows: auto 1fr; gap: 6px; }
-  .approach-arrow { display: none; }
+  .approach-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .approach-method { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 365px) {
+  .approach-equations { grid-template-columns: minmax(0, 1fr); }
+  .approach-where { border-inline-start: 0; padding-inline-start: 0; }
 }
