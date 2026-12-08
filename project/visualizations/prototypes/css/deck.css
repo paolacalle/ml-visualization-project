@@ -463,11 +463,14 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 
 /* thread growth in a slide: the tree fills the height on the left, everything else stacks on the right */
 .live .tl-layout.in-slide { grid-template-columns: auto minmax(0, 1fr); gap: calc(40px * var(--k, 1)); align-items: start; }
-.live .tl-side { display: grid; gap: calc(16px * var(--k, 1)); align-content: start; }
-.live .tl-side .picker-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(6px * var(--k, 1)); }
+.live .tl-side { display: grid; gap: calc(11px * var(--k, 1)); align-content: start; }
+/* Three columns: the picker only needs to tell the discussions apart, because the full title is shown under it. */
+.live .tl-side .picker-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(6px * var(--k, 1)); }
 .live .tl-side .picker-item { max-width: none; }
 .live .tl-side .stats { grid-template-columns: repeat(3, max-content); gap: calc(32px * var(--k, 1)); }
 .live .tl-key { display: flex; flex-wrap: wrap; margin-top: 0; }
+.live .tl-title { display: grid; gap: calc(2px * var(--k, 1)); margin: 0; font-size: calc(14px * var(--k, 1)); line-height: 1.35; color: var(--ink); }
+.live .tl-title-label { font-size: calc(11.5px * var(--k, 1)); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
 .hint { margin: 0; font-size: var(--s-small); color: var(--muted); }
 .hint kbd { font: inherit; border: 1px solid var(--axis); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
 

@@ -17,6 +17,8 @@ PROTOS.timelapse = {
     const threadPick = H.picker(top, { label: "Choose a discussion", items: threads,
       text: (d) => d.title.replace(/^CMV:?\s*/i, ""), meta: (d) => `${H.int(d.n)} comments`,
       onChange: () => { stop(); build(); } });
+    // In a slide the picker cuts titles short to fit two columns, so the chosen discussion's full title goes under it.
+    const fullTitle = inSlide ? side.append("p").attr("class", "tl-title") : null;
     const controls = top.append("div").attr("class", "controls");
     const play = controls.append("button").attr("type", "button").attr("class", "btn").text("Play");
     const clock = controls.append("span").attr("class", "readout");
@@ -44,6 +46,11 @@ PROTOS.timelapse = {
 
     function build() {
       thread = threads[threadPick.get()];
+      if (fullTitle) {
+        const title = thread.title.replace(/^CMV:?\s*/i, "").replace(/\s*\bCMV\.?$/i, "");
+        fullTitle.html("").append("span").attr("class", "tl-title-label").text("Original post");
+        fullTitle.append("span").text(`“${title}”`);
+      }
       const rows = [{ id: "post", parent: null, t: 0, op: 1, d: null, s: thread.title }]
         .concat(thread.nodes.map((n, i) => ({ ...n, id: String(i), parent: n.p < 0 ? "post" : String(n.p) })));
       rootNode = d3.stratify().id((d) => d.id).parentId((d) => d.parent)(rows);
@@ -146,7 +153,7 @@ PROTOS.timelapse = {
     }
 
     function drawGrowth() {
-      const w = H.innerWidth(growth.node().parentNode), h = Math.round(76 * k);
+      const w = H.innerWidth(growth.node().parentNode), h = Math.round((inSlide ? 64 : 76) * k);
       const m = { l: 4, r: 4 + 14 * k, t: 18 * k, b: 22 * k };
       growth.attr("width", w).attr("height", h).selectAll("*").remove();
       x = d3.scaleLinear().domain([0, 1]).range([m.l, w - m.r]);
