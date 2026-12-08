@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>html,body{margin:0}img{max-width:100%}[hidden]{display:none!important}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
-<title>Anatomy of an Argument</title>
+<title>Seeing Persuasion</title>
 <script>
   // Slides default to the light theme (projectors); T switches and the choice is remembered.
   try { document.documentElement.dataset.theme = localStorage.getItem("deck-theme") === "dark" ? "dark" : "light"; }
@@ -796,6 +796,8 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .closing-note { margin: 0; font-size: var(--s-body); color: var(--muted); max-width: 60em; }
 .links-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: var(--s-lead); }
 .links-list a { color: var(--ink); text-underline-offset: 4px; }
+.contribution-list { display: grid; gap: 0.6em; padding-inline-start: 1.5em; }
+.slide > .note a { color: var(--ink); text-underline-offset: 3px; }
 
 /* fragments: hidden until the presenter advances */
 .fragment { opacity: 0; transform: translateY(8px); transition: opacity 300ms, transform 300ms; }
@@ -1236,8 +1238,8 @@ body.notes-on .slide aside.notes { display: block; position: absolute; left: var
 <section class="slide opening-slide centered" aria-labelledby="deck-title">
   <div class="slide-head">
     <p class="eyebrow">r/ChangeMyView · persuasion in online discussion</p>
-    <h1 id="deck-title">Anatomy of an Argument</h1>
-    <p class="lead">A visual investigation of persuasion through machine learning.</p>
+    <h1 id="deck-title">Seeing Persuasion</h1>
+    <p class="lead">Extracting and visualizing the components that predict a convincing argument</p>
   </div>
   <p class="note">Team 18 · Paola Calle · Evan Powell · George Buck · David Lopez</p>
   <aside class="notes">Introduce the team. Keys: arrow keys or a clicker move through slides; N shows these notes; F is full screen; T switches light and dark.</aside>
@@ -2175,16 +2177,6 @@ Positive agreement excludes shared zeros and measures repeatability between runs
   <aside class="notes">Paola · 50 seconds. 0–8 s: Open the explorer and keep the H2 versus H10 preset. Choose a disagreement from Prediction transitions, or use the default corrected example. 8–18 s: Compare the two replies and the shared post. 18–32 s: Show both graphs, select Evidence integration or another relevant feature, then click the quoted evidence. 32–40 s: If available, switch between two successful annotation runs and compare their scores and graphs. 40–50 s: Open the log-odds breakdown and trace the contribution that changes the prediction. Contributions explain this model’s score on this pair.</aside>
 </section>
 
-<!-- 18 · Conversation structure -->
-<section class="slide" aria-label="Comment trees">
-  <div class="slide-head">
-    <p class="eyebrow">Conversation structure</p>
-    <h2>Most deltas go to the first reply, but chains where the OP writes back win more often</h2>
-  </div>
-  <div class="view-body live" data-live="forest" data-data="forest"><p class="loading">Loading…</p></div>
-  <aside class="notes">Each circle is one discussion. Click one to zoom in and read the exchange that won. Paola’s branch analysis finds the same pattern: chains that won a delta averaged 2.4 OP replies, against 0.66 for chains that didn’t.</aside>
-</section>
-
 <!-- 19 · Closing -->
 <section class="slide" aria-label="Closing thoughts">
   <div class="slide-head">
@@ -2201,15 +2193,28 @@ Positive agreement excludes shared zeros and measures repeatability between runs
   <aside class="notes">Return to the research question. Length and timing predict delta winners well. The argument features give us concrete reasoning and evidence to inspect case by case.</aside>
 </section>
 
-<!-- 20 · Thanks -->
-<section class="slide statement" aria-label="Questions">
-  <p class="eyebrow">Thank you</p>
-  <p class="big-q">Questions?</p>
-  <ul class="links-list">
-    <li>Explore the visualizations: <a href="https://georgebuck.github.io/ml-visualization-project/" target="_blank" rel="noopener">georgebuck.github.io/ml-visualization-project</a></li>
-    <li>Paper: Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), <a href="https://www.cs.cornell.edu/~cristian/pdfs/winning_arguments.pdf" target="_blank" rel="noopener">“Winning Arguments,”</a> WWW 2016</li>
-  </ul>
-  <aside class="notes">The gallery has all nine views, including ones we skipped (one day on the subreddit, topics, word markers).</aside>
+<!-- Thanks · questions over an explore map of real discussions -->
+<section class="slide" aria-label="Questions">
+  <div class="slide-head">
+    <p class="eyebrow">Thank you</p>
+    <h2>Questions?</h2>
+  </div>
+  <div class="view-body live" data-live="forest" data-data="forest" data-opts='{"explore":true}'><p class="loading">Loading…</p></div>
+  <p class="note">Explore all of our visualizations: <a href="https://georgebuck.github.io/ml-visualization-project/" target="_blank" rel="noopener">georgebuck.github.io/ml-visualization-project</a> · Paper: Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), <a href="https://www.cs.cornell.edu/~cristian/pdfs/winning_arguments.pdf" target="_blank" rel="noopener">“Winning Arguments,”</a> WWW 2016</p>
+  <aside class="notes">Leave this up during questions. Each circle is one real discussion that ended in a delta. Click one to zoom in and read the exchange that won; Esc or “Back to all discussions” returns to the map, and “Open a random discussion” picks one for you. The online gallery has all nine views.</aside>
+</section>
+
+<!-- Team contributions -->
+<section class="slide opening-slide" aria-labelledby="contributions-title">
+  <div class="slide-head">
+    <h2 id="contributions-title">Team contributions</h2>
+  </div>
+  <ol class="lead contribution-list">
+    <li><strong>George Buck</strong> — Initial exploratory data analysis and baseline models</li>
+    <li><strong>Paola Calle</strong> — Data engineering pipeline, explicit LLM signals, and the politeness and sentiment model</li>
+    <li><strong>Evan Powell</strong> — Logical fallacy classifier and implicit LLM model</li>
+    <li><strong>David Lopez</strong> — Deterministic models</li>
+  </ol>
 </section>
 
 <!-- Appendix · Held-out pair accuracy -->
@@ -3194,8 +3199,11 @@ PROTOS.timelapse = {
 // Comment trees: 140 discussions packed together (d3.pack), each drawn as its radial reply tree (d3.tree).
 // Blue paths run from the post to a comment that won a delta. Clicking a discussion zooms in
 // (d3.interpolateZoom) and shows the exchange along that path. Canvas draws the ~10k comments.
+// opts.explore: map only, for the closing Questions slide. The side panel keeps the key and the way into a
+// discussion, but drops the charts and figures about when and how deltas are won.
 PROTOS.forest = {
-  init(root) {
+  init(root, opts = {}) {
+    const explore = Boolean(opts.explore);
     const F = PROTO_DATA.forest;
     const threads = F.threads.map(prepare);
     const ROLE = ["Another commenter", "OP", "Challenger"];
@@ -3225,10 +3233,10 @@ PROTOS.forest = {
     const stage = layout.append("div").attr("class", "forest-stage");
     const canvas = stage.append("canvas").node();
     const side = layout.append("div").attr("class", "forest-side");
+    const treesSource = `Trees: ${threads.length} discussions with at least one delta, sampled at random from ${H.int(F.pool)} in the training period. `;
+    const chartsSource = `Charts: all ${H.int(F.posts)} posts and ${H.int(F.deltas)} deltas in the training period. A chain is a top-level reply and everything below it. `;
     R.append("p").attr("class", "source").text(
-      `Trees: ${threads.length} discussions with at least one delta, sampled at random from ${H.int(F.pool)} in the training period. ` +
-      `Charts: all ${H.int(F.posts)} posts and ${H.int(F.deltas)} deltas in the training period. A chain is a top-level reply and everything below it. ` +
-      "Usernames are left out; \"Challenger\" is whoever wrote the chain's first comment.");
+      treesSource + (explore ? "" : chartsSource) + "Usernames are left out; \"Challenger\" is whoever wrote the chain's first comment.");
 
     // ---------------------------------------------------------------- side panel: overview
     const overview = side.append("div").attr("class", "forest-panel");
@@ -3238,16 +3246,22 @@ PROTOS.forest = {
     key.append("span").html('<i class="kdot" style="background:var(--win)"></i>Won a delta');
     key.append("span").html('<i class="kline"></i>Path from the post');
 
-    overview.append("h4").text("When the delta was won");
-    overview.append("p").attr("class", "chart-note").text("How many times the OP had already replied in that chain");
-    const whenChart = overview.append("svg").attr("class", "forest-bars");
-    overview.append("h4").text("Chance a chain ends in a delta");
-    overview.append("p").attr("class", "chart-note").text("By how many times the OP replies in it, not counting the award");
-    const rateChart = overview.append("svg").attr("class", "forest-rate");
-    const who = overview.append("p").attr("class", "readout");
-    who.append("span").text("The person who started the chain won ");
-    who.append("b").text(H.pct(F.starter_won / F.deltas, 0));
-    who.append("span").text(" of deltas. Someone who joined later won the rest.");
+    let whenChart = null, rateChart = null;
+    if (explore) {
+      overview.append("p").attr("class", "readout").text(
+        `Each circle is one discussion, ${threads.length} in all. Click one to zoom in and read the exchange that won a delta.`);
+    } else {
+      overview.append("h4").text("When the delta was won");
+      overview.append("p").attr("class", "chart-note").text("How many times the OP had already replied in that chain");
+      whenChart = overview.append("svg").attr("class", "forest-bars");
+      overview.append("h4").text("Chance a chain ends in a delta");
+      overview.append("p").attr("class", "chart-note").text("By how many times the OP replies in it, not counting the award");
+      rateChart = overview.append("svg").attr("class", "forest-rate");
+      const who = overview.append("p").attr("class", "readout");
+      who.append("span").text("The person who started the chain won ");
+      who.append("b").text(H.pct(F.starter_won / F.deltas, 0));
+      who.append("span").text(" of deltas. Someone who joined later won the rest.");
+    }
     overview.append("button").attr("type", "button").attr("class", "btn secondary").text("Open a random discussion")
       .on("click", () => focusOn(threads[Math.floor(Math.random() * threads.length)]));
     overview.append("p").attr("class", "chart-note").text("Or click any discussion on the left.");
@@ -3350,6 +3364,7 @@ PROTOS.forest = {
 
     // ---------------------------------------------------------------- side charts
     function drawCharts() {
+      if (!whenChart) return; // explore mode has no charts
       const w = H.innerWidth(side.node()), k = H.k(root);
       const labels = ["Not yet", "Once", "Twice", "Three or more times"];
       const shares = F.op_before.map((v) => v / F.deltas);
