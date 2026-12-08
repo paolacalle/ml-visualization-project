@@ -9,13 +9,13 @@ window.DeckCharts = (() => {
     ["1–2 d", 0.832], ["2–3 d", 0.597], ["3–7 d", 0.424], ["7+ d", 0.123],
   ];
   // Evan's comment-level logistic regression, ROC AUC with 5-fold CV grouped by post (17,310 comments over 100 words).
-  // Source: origin/evan-test-classifier a610386, project/notebooks/interpretable-features/results/logreg_metrics.json.
+  // Source: project/notebooks/interpretable-features/results/logreg_metrics.json (full precision).
   const MODELS = [
-    { label: "Everything except length and time", auc: 0.566 },
-    { label: "Time since the post only", auc: 0.631 },
-    { label: "Length only", auc: 0.637 },
-    { label: "Length + time", auc: 0.699, key: true },
-    { label: "All 20 features", auc: 0.705, key: true },
+    { label: "All tested features except length and timing", auc: 0.5659522834901747, kind: "other", delay: 0 },
+    { label: "Timing only", auc: 0.6314538468083545, kind: "single", delay: 520 },
+    { label: "Length only", auc: 0.6365379928282665, kind: "single", delay: 520 },
+    { label: "Length + timing", auc: 0.6994354308349342, kind: "combined", delay: 1060 },
+    { label: "All 20 features", auc: 0.7054359341578595, kind: "all", delay: 1600 },
   ];
   // Evan's fallacy classifier: raw odds ratio vs. odds ratio adjusted for log length, with 95% CI.
   // Source: origin/evan-test-classifier, project/notebooks/fallacy-analysis/README.md (results table).
@@ -55,19 +55,22 @@ window.DeckCharts = (() => {
   const svgIn = (node, w, h) => d3.select(node).selectAll("svg").data([0]).join("svg").attr("width", w).attr("height", h);
 
   function timing(node) {
-    const f = em(node), w = H.innerWidth(node), h = Math.max(220, Math.min(node.clientHeight || 9e9, f * 27));
+    const f = em(node), w = H.innerWidth(node), h = Math.max(190, Math.min(window.innerHeight * .43, f * 21));
     const m = { l: f * 2.6, r: f, t: f * 1.6, b: f * 2.4 };
-    const svg = svgIn(node, w, h);
+    const svg = svgIn(node, w, h).attr("role", "img")
+      .attr("aria-label", "Observed delta rate by reply delay. 5.5 percent within the first hour, 1.0 percent at 12 to 24 hours, and 0.1 percent at seven or more days.");
     const x = d3.scaleBand().domain(TIMING.map((d) => d[0])).range([m.l, w - m.r]).padding(0.28);
     const y = d3.scaleLinear().domain([0, 6]).range([h - m.b, m.t]);
+    const highlights = TIMING.filter((_, i) => i === 0 || i === 4 || i === TIMING.length - 1);
+    const xTicks = w < f * 40 ? TIMING.filter((_, i) => i % 2 === 0).map(([label]) => label) : x.domain();
     svg.selectAll("g.gy").data([0]).join("g").attr("class", "gy axis").attr("transform", `translate(${m.l},0)`)
       .call(d3.axisLeft(y).tickValues([0, 2, 4, 6]).tickFormat((v) => `${v}%`).tickSize(-(w - m.l - m.r)))
       .call((g) => g.select(".domain").remove()).call((g) => g.selectAll("line").attr("class", "gridline"));
     svg.selectAll("g.gx").data([0]).join("g").attr("class", "gx axis").attr("transform", `translate(0,${h - m.b})`)
-      .call(d3.axisBottom(x).tickSize(0).tickPadding(f * 0.6)).call((g) => g.select(".domain").remove());
-    svg.selectAll("rect.bar").data(TIMING).join("rect").attr("class", "bar win")
+      .call(d3.axisBottom(x).tickValues(xTicks).tickSize(0).tickPadding(f * 0.6)).call((g) => g.select(".domain").remove());
+    svg.selectAll("rect.bar").data(TIMING).join("rect").attr("class", (d) => highlights.includes(d) ? "bar win timing-highlight" : "bar win timing-context")
       .attr("x", (d) => x(d[0])).attr("width", x.bandwidth()).attr("y", (d) => y(d[1])).attr("height", (d) => y(0) - y(d[1])).attr("rx", 2);
-    svg.selectAll("text.val").data(TIMING.filter((d, i) => i === 0 || i === 4 || i === TIMING.length - 1)).join("text").attr("class", "val")
+    svg.selectAll("text.val").data(highlights).join("text").attr("class", "val timing-callout")
       .attr("x", (d) => x(d[0]) + x.bandwidth() / 2).attr("y", (d) => y(d[1]) - f * 0.5).attr("text-anchor", "middle").text((d) => `${d[1].toFixed(1)}%`);
     svg.selectAll("text.unit").data([0]).join("text").attr("class", "muted unit").attr("x", w - m.r).attr("y", h - 2)
       .attr("text-anchor", "end").text("time between the post and the reply");
@@ -75,28 +78,45 @@ window.DeckCharts = (() => {
 
   // Horizontal bars starting at a baseline (AUC 0.5 = coin flip).
   function models(node) {
-    const f = em(node), w = H.innerWidth(node), rowH = f * 3.4, labelW = Math.min(w * 0.46, f * 17);
+    const f = em(node), w = H.innerWidth(node), rowH = f * 3.1, labelW = Math.min(w * 0.49, f * 22);
     const m = { t: f * 0.4, b: f * 2.6, r: f * 3.2 };
     const h = m.t + MODELS.length * rowH + m.b;
-    const svg = svgIn(node, w, h);
+    const fmt3 = d3.format(".3f");
+    const svg = svgIn(node, w, h).attr("role", "img")
+      .attr("aria-label", `ROC-AUC. Random ranking is 0.50. ${MODELS.map(({ label, auc }) => `${label}, ${fmt3(auc)}.`).join(" ")}`);
     const x = d3.scaleLinear().domain([0.5, 0.75]).range([labelW, w - m.r]);
     svg.selectAll("g.gx").data([0]).join("g").attr("class", "gx axis").attr("transform", `translate(0,${m.t + MODELS.length * rowH})`)
-      .call(d3.axisBottom(x).tickValues([0.5, 0.6, 0.7]).tickFormat(d3.format(".1f")).tickSize(-MODELS.length * rowH))
+      .call(d3.axisBottom(x).tickValues([0.5, 0.6, 0.7]).tickFormat(fmt2).tickSize(-MODELS.length * rowH))
       .call((g) => g.select(".domain").remove()).call((g) => g.selectAll("line").attr("class", "gridline"));
+    svg.selectAll("line.ref").data([0]).join("line").attr("class", "ref")
+      .attr("x1", x(0.5)).attr("x2", x(0.5)).attr("y1", m.t).attr("y2", h - m.b);
     const row = svg.selectAll("g.row").data(MODELS).join((enter) => {
-      const g = enter.append("g").attr("class", "row");
+      const g = enter.append("g").attr("class", "row model-row");
       g.append("text").attr("class", "lbl").attr("dy", "0.35em");
       g.append("rect").attr("rx", 2);
       g.append("text").attr("class", "val").attr("dy", "0.35em");
       return g;
-    }).attr("transform", (d, i) => `translate(0,${m.t + i * rowH + rowH / 2})`);
-    row.select(".lbl").attr("x", labelW - f * 0.6).attr("text-anchor", "end").text((d) => d.label)
-      .style("font-weight", (d) => (d.key ? 600 : null));
-    row.select("rect").attr("class", (d) => `bar${d.key ? " emph" : ""}`).attr("x", x(0.5)).attr("y", -rowH * 0.28)
+    }).attr("transform", (d, i) => `translate(0,${m.t + i * rowH + rowH / 2})`)
+      .style("--reveal-at", (d) => `${d.delay}ms`);
+    const labelX = labelW - f * 0.6;
+    row.select(".lbl").attr("x", labelX).attr("text-anchor", "end")
+      .style("font-weight", (d) => (d.kind === "combined" ? 700 : null))
+      .each(function (d) {
+        const label = d3.select(this);
+        if (d.kind !== "other" || labelW >= f * 21) {
+          label.text(d.label);
+          return;
+        }
+        label.text("");
+        const lines = labelW < f * 11 ? ["All tested features", "except length", "and timing"] : ["All tested features", "except length and timing"];
+        label.selectAll("tspan").data(lines).join("tspan").attr("x", labelX)
+          .attr("y", (_, i) => (i - (lines.length - 1) / 2) * f * 1.1).text((line) => line);
+      });
+    row.select("rect").attr("class", (d) => `bar model-${d.kind}`).attr("x", x(0.5)).attr("y", -rowH * 0.28)
       .attr("height", rowH * 0.56).attr("width", (d) => x(d.auc) - x(0.5));
-    row.select(".val").attr("x", (d) => x(d.auc) + f * 0.4).text((d) => fmt2(d.auc));
-    svg.selectAll("text.unit").data([0]).join("text").attr("class", "muted unit").attr("x", x(0.5)).attr("y", h - 2)
-      .text("ROC AUC (0.5 = coin flip)");
+    row.select(".val").attr("x", (d) => x(d.auc) + f * 0.4).text((d) => fmt3(d.auc));
+    svg.selectAll("text.unit").data([0]).join("text").attr("class", "muted unit").attr("x", labelW).attr("y", h - 2)
+      .text("ROC-AUC · 0.50 = random ranking");
   }
 
   // Dot-and-interval chart of odds ratios on a log scale, with "no effect" at 1.

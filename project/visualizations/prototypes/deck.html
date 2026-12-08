@@ -10,7 +10,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="css/gallery.css">
 <link rel="stylesheet" href="css/deck.css">
-<noscript><style>.deck:has(:is(.pair-slide, .pipeline-slide):target) > .slide:not(:target), .deck-nav, .deck-progress { display: none; }</style></noscript>
+<link rel="stylesheet" href="css/deck_research.css">
+<noscript><style>.deck:has(:is(.pair-slide, .pipeline-slide, .research-slide):target) > .slide:not(:target), .deck-nav, .deck-progress { display: none; }</style></noscript>
 <!-- body -->
 <div class="deck-progress" aria-hidden="true"><i></i></div>
 <main class="deck" id="deck">
@@ -249,7 +250,7 @@
   </div>
   <div class="pipeline-uses" data-pipeline-reveal="uses">
     <strong>Feature extraction, modeling, and visualization</strong>
-    <span>Linguistic features · Embeddings · Argumentative features · Conversation structure</span>
+    <span>Deterministic · Semantic · Latent + PCA · Explicit argumentative</span>
   </div>
   <div class="pipeline-result">
     <p data-pipeline-reveal="takeaway">One consistent data foundation for all experiments.</p>
@@ -259,7 +260,7 @@
   <aside class="notes">We validate Reddit IDs and parent links, then load metadata into PostgreSQL. Full text stays in separate Parquet files. Shared IDs let us retrieve Tan et al.’s existing matched pairs for all four approaches.</aside>
 </section>
 
-<!-- 6 · Thread growth
+<!-- Thread growth (hidden)
 <section class="slide" aria-label="Thread growth">
   <div class="slide-head">
     <p class="eyebrow">Visualizing the data</p>
@@ -269,73 +270,188 @@
   <aside class="notes">Press Play. The post is at the center; each ring outward is a reply to a reply. Dark dots are the OP. When the OP awards a delta, a blue line traces back to the post. This is the nested structure from the database slide, drawn.</aside>
 </section> -->
 
-<!-- 7 · Poll -->
-<section class="slide statement" aria-label="Poll">
-  <p class="eyebrow">Quick poll</p>
-  <p class="big-q">What do you think predicts a delta best?</p>
-  <p class="lead">Take a guess before we show you.</p>
-  <aside class="notes">Collect a few guesses from the room without hinting. Common guesses are evidence, sound logic, politeness and emotion.</aside>
-</section>
-
-<!-- 8 · Answer -->
-<section class="slide statement" aria-label="Answer">
-  <p class="eyebrow">The answer</p>
-  <div class="reveal-pair">
-    <div class="reveal-item"><b>Length</b><span>how much the reply says</span></div>
-    <div class="reveal-item"><b>Time since the post</b><span>how soon the reply arrives</span></div>
-  </div>
-  <p class="lead">Nothing else we tried came close.</p>
-  <aside class="notes">Compare with the room’s guesses. The next slides show how strong these two are, and then what is left once we control for them.</aside>
-</section>
-
-<!-- 9 · EDA -->
-<section class="slide" aria-label="Exploratory analysis">
+<!-- 6 · Poll -->
+<section class="slide opening-slide research-slide" id="6" aria-labelledby="poll-title">
   <div class="slide-head">
-    <p class="eyebrow">Exploring the data</p>
-    <h2>Winning replies are longer and arrive earlier</h2>
+    <p class="eyebrow">Quick Poll</p>
+    <h2 id="poll-title">What do you think predicts a delta best?</h2>
+    <p class="lead" id="poll-instruction">Choose the two characteristics you think are most predictive.</p>
   </div>
-  <div class="slide-body cols-2">
-    <div class="stat-grid">
-      <div class="stat"><div class="num">215<span class="vs">vs</span>165 <small>words</small></div><p>Median length of the reply that won vs. the one that didn’t. The longer reply won <b>63%</b> of pairs.</p></div>
-      <div class="stat"><div class="num">1.5<span class="vs">vs</span>2.1 <small>hours</small></div><p>Median time after the post. The earlier reply won <b>54%</b> of pairs.</p></div>
-    </div>
-    <div class="chart-box">
-      <h3>Share of replies that won a delta, by how soon they were posted</h3>
-      <div class="chart" data-chart="timing"></div>
-      <p class="note">All 213,563 top-level replies in the training period. Delay alone ranks winners with an AUC of 0.68.</p>
-    </div>
+  <div class="poll-grid" role="group" aria-labelledby="poll-instruction">
+    <button type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></svg>Logical reasoning</button>
+    <button type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg>Reply timing</button>
+    <button type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg>Supporting evidence</button>
+    <button type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 10h8"/></svg>Politeness</button>
+    <button type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20 4.8 13a4.5 4.5 0 0 1 6.4-6.4l.8.8.8-.8a4.5 4.5 0 0 1 6.4 6.4z"/></svg>Emotional appeal</button>
+    <button type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h12M4 15h16M4 20h9"/></svg>Reply length</button>
   </div>
-  <aside class="notes">Two strong descriptive patterns. Timing partly reflects attention: the OP reads early replies first and stops reading after a day or two.</aside>
+  <div class="research-controls" data-poll-controls hidden>
+    <p class="note" role="status" data-poll-status></p>
+    <button type="button" data-poll-reset>Reset</button>
+  </div>
+  <aside class="notes">George · 15 seconds. Invite two guesses from the room, then select them. Let’s see what the data actually tells us.</aside>
 </section>
 
-<!-- 10 · ML -->
-<section class="slide" aria-label="Machine learning">
+<!-- 7 · Exploratory data analysis -->
+<section class="slide opening-slide research-slide eda-slide" id="7" aria-labelledby="eda-title" data-research-motion>
   <div class="slide-head">
-    <p class="eyebrow">Machine learning</p>
-    <h2>In our models, length and timing do almost all of the predicting</h2>
+    <p class="eyebrow">Exploring the Data</p>
+    <h2 id="eda-title">Winning replies tend to be longer and arrive earlier</h2>
   </div>
-  <div class="slide-body cols-wide">
-    <div class="chart-box">
-      <h3>Evan’s logistic regression: how well each set of features ranks delta winners</h3>
-      <div class="chart" data-chart="models"></div>
-      <p class="note">17,310 comments over 100 words, 5-fold cross-validation grouped by post. “All 20” adds sources, hedges, analogies, numbers, moral words and eight fallacy scores.</p>
+  <div class="slide-body cols-2 research-body">
+    <div class="eda-pairs">
+      <h3>Matched pairs</h3>
+      <div class="eda-legend"><span class="eda-win">Won Δ</span><span class="eda-loss">No Δ</span></div>
+      <div class="eda-metric" data-research-reveal>
+        <h4>Median reply length <span class="note">(words)</span></h4>
+        <div class="eda-comparison" style="--max: 215">
+          <div class="eda-win" style="--value: 215"><strong>215</strong><span class="eda-track" aria-hidden="true"></span></div>
+          <div class="eda-loss" style="--value: 165"><strong>165</strong><span class="eda-track" aria-hidden="true"></span></div>
+        </div>
+        <p class="note"><b>63%</b> of pairs went to the longer reply.</p>
+      </div>
+      <div class="eda-metric" data-research-reveal style="--reveal-at: 650ms">
+        <h4>Median reply delay <span class="note">(hours)</span></h4>
+        <div class="eda-comparison" style="--max: 2.1">
+          <div class="eda-win" style="--value: 1.5"><strong>1.5</strong><span class="eda-track" aria-hidden="true"></span></div>
+          <div class="eda-loss" style="--value: 2.1"><strong>2.1</strong><span class="eda-track" aria-hidden="true"></span></div>
+        </div>
+        <p class="note"><b>54%</b> of pairs went to the earlier reply.</p>
+      </div>
     </div>
-    <div class="chart-box">
-      <h3>Held-out pairs (807): accuracy</h3>
-      <table class="table-mini">
-        <tr><td>Coin flip</td><td>50.0%</td></tr>
-        <tr><td>Always pick the longer reply</td><td>65.6%</td></tr>
-        <tr><td>TF-IDF word model</td><td>67.5%</td></tr>
-        <tr class="emph"><td>Length + transparent features</td><td>70.4%</td></tr>
+    <div class="chart-box eda-timing">
+      <h3>Share of replies that won a delta by reply delay</h3>
+      <p class="note"><b>213,563 top-level replies</b> from the training period</p>
+      <div class="chart research-chart" data-chart="timing" data-research-reveal style="--reveal-at: 1200ms">
+        <table class="table-mini chart-fallback">
+          <thead><tr><th scope="col">Reply delay</th><th scope="col">Delta rate</th></tr></thead>
+          <tbody>
+            <tr><td>0–1 h</td><td>5.492%</td></tr><tr><td>1–3 h</td><td>3.825%</td></tr>
+            <tr><td>3–6 h</td><td>2.000%</td></tr><tr><td>6–12 h</td><td>1.235%</td></tr>
+            <tr><td>12–24 h</td><td>1.001%</td></tr><tr><td>1–2 d</td><td>0.832%</td></tr>
+            <tr><td>2–3 d</td><td>0.597%</td></tr><tr><td>3–7 d</td><td>0.424%</td></tr>
+            <tr><td>7+ d</td><td>0.123%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="research-controls"><button type="button" data-research-replay hidden>Replay reveal</button></div>
+  <aside class="notes">George · 20 seconds. On the left are the matched pairs. On the right, among all training-period top-level replies, the observed delta rate falls from 5.5% in the first hour to 1.0% at 12–24 hours and 0.1% at seven or more days. These patterns are clear in the data, but how much predictive power do length and timing actually provide?</aside>
+</section>
+
+<!-- 8 · Predictive baseline -->
+<section class="slide opening-slide research-slide baseline-slide" id="8" aria-labelledby="baseline-title" data-research-motion>
+  <div class="slide-head">
+    <p class="eyebrow">Machine Learning</p>
+    <h2 id="baseline-title">Length and timing establish a strong predictive baseline</h2>
+  </div>
+  <div class="chart-box baseline-chart">
+    <div class="chart research-chart" data-chart="models">
+      <table class="table-mini chart-fallback">
+        <caption>0.50 ROC-AUC represents random ranking</caption>
+        <thead><tr><th scope="col">Feature set</th><th scope="col">ROC-AUC</th></tr></thead>
+        <tbody>
+          <tr><td>All tested features except length and timing</td><td>0.566</td></tr>
+          <tr><td>Timing only</td><td>0.631</td></tr>
+          <tr><td>Length only</td><td>0.637</td></tr>
+          <tr class="emph"><td>Length + timing</td><td>0.699</td></tr>
+          <tr><td>All 20 features</td><td>0.705</td></tr>
+        </tbody>
       </table>
-      <p class="note">Pairwise logistic regression, trained on 3,456 pairs. The transparent model includes timing and back-and-forth with the OP.</p>
     </div>
+    <p class="note">17,310 comments over 100 words, five-fold cross-validation grouped by post.</p>
   </div>
-  <aside class="notes">Two different setups agree. Length plus time gets an AUC of 0.70; adding 18 argument features moves it to 0.705. Take length and time away and the rest gets 0.57. On the pair task, a bag-of-words model barely beats “pick the longer reply.”</aside>
+  <div class="research-controls">
+    <p class="research-takeaway" data-research-reveal style="--reveal-at: 2350ms">Adding the remaining features provided little additional predictive improvement in this experiment.</p>
+    <button type="button" data-research-replay hidden>Replay reveal</button>
+  </div>
+  <aside class="notes">George · 15 seconds. This is Evan’s comment-level logistic regression. Length and timing together get a ROC-AUC of 0.699. Adding the rest of these 20 features moves it to 0.705. This raises a more interesting question: are we missing information about the arguments themselves?</aside>
 </section>
 
-<!-- 11 · Step by step -->
-<section class="slide" aria-label="Length is the biggest predictor">
+<!-- 9 · Research approach -->
+<section class="slide opening-slide research-slide" id="9" aria-labelledby="approach-title" data-research-motion>
+  <div class="slide-head">
+    <p class="eyebrow">Our Approach</p>
+    <h2 id="approach-title">Beyond Length and Timing</h2>
+    <p class="lead">Can richer representations improve our ability to predict and understand persuasion?</p>
+  </div>
+  <div class="approach-map">
+    <p class="approach-node" data-research-reveal><strong>Baseline</strong><span>Reply Length + Reply Timing</span></p>
+    <ol class="approach-stages" aria-label="Shared pairwise methodology">
+      <li class="approach-stage">
+        <h3 data-research-reveal style="--reveal-at: 420ms">Feature Generation</h3>
+        <div>
+          <ul class="approach-grid" aria-label="Four feature sources">
+            <li data-research-reveal style="--reveal-at: 520ms"><h4>Deterministic Features</h4><p>Observable, rule-based writing characteristics.</p></li>
+            <li data-research-reveal style="--reveal-at: 750ms"><h4>Semantic Features</h4><p>Pretrained linguistic features.</p></li>
+            <li data-research-reveal style="--reveal-at: 980ms"><h4>Latent Features + PCA</h4><p>Implicit learned representations.</p></li>
+            <li data-research-reveal style="--reveal-at: 1210ms"><h4>Explicit Argumentative Features</h4><p>LLM- and graph-derived reasoning, strategies, and quality.</p></li>
+          </ul>
+          <p class="note approach-options" data-research-reveal style="--reveal-at: 1450ms">Use feature sets individually or in combination.</p>
+        </div>
+      </li>
+      <li class="approach-stage" data-research-reveal style="--reveal-at: 1690ms">
+        <h3>Pairwise Representation</h3>
+        <div class="approach-panel">
+          <span class="approach-arrow" aria-hidden="true">→</span>
+          <p class="note">Reply feature vectors</p>
+          <div class="approach-vectors">
+            <div>Reply A <i>x</i><sub>A</sub></div>
+            <div>Reply B <i>x</i><sub>B</sub></div>
+          </div>
+          <div data-research-reveal style="--reveal-at: 2050ms">
+            <p class="note">Signed feature difference</p>
+            <math display="block" aria-label="Delta x equals x sub A minus x sub B">
+              <mi>Δ</mi><mi>x</mi><mo>=</mo><msub><mi>x</mi><mi>A</mi></msub><mo>−</mo><msub><mi>x</mi><mi>B</mi></msub>
+            </math>
+          </div>
+        </div>
+      </li>
+      <li class="approach-stage" data-research-reveal style="--reveal-at: 2470ms">
+        <h3>Prediction</h3>
+        <div class="approach-panel">
+          <span class="approach-arrow" aria-hidden="true">→</span>
+          <p><strong>Regularized logistic regression</strong></p>
+          <math display="block" aria-label="The probability that A wins equals the sigmoid of w transpose delta x">
+            <mi>P</mi><mo>(</mo><mtext>A wins</mtext><mo>)</mo><mo>=</mo><mi>σ</mi><mo>(</mo><msup><mi>w</mi><mi mathvariant="normal">T</mi></msup><mi>Δ</mi><mi>x</mi><mo>)</mo>
+          </math>
+          <math display="block" aria-label="Equivalently, one divided by one plus e raised to the negative dot product of the weights and the reply feature difference">
+            <mo>=</mo><mfrac>
+              <mn>1</mn>
+              <mrow><mn>1</mn><mo>+</mo><msup><mi mathvariant="normal">e</mi>
+                <mrow><mo>−</mo><msup><mi>w</mi><mi mathvariant="normal">T</mi></msup><mo>(</mo><msub><mi>x</mi><mi>A</mi></msub><mo>−</mo><msub><mi>x</mi><mi>B</mi></msub><mo>)</mo></mrow>
+              </msup></mrow>
+            </mfrac>
+          </math>
+          <div class="approach-where">
+            <p><strong>Where</strong></p>
+            <dl class="approach-definitions">
+              <dt><math><msub><mi>x</mi><mi>A</mi></msub><mo>,</mo><msub><mi>x</mi><mi>B</mi></msub></math></dt>
+              <dd>Feature vectors of the two replies.</dd>
+              <dt><math><mi>w</mi></math></dt>
+              <dd>Learned feature weights.</dd>
+              <dt><math><mi>σ</mi></math></dt>
+              <dd>Sigmoid function.</dd>
+            </dl>
+          </div>
+        </div>
+      </li>
+      <li class="approach-stage" data-research-reveal style="--reveal-at: 3050ms">
+        <h3>Evaluation</h3>
+        <div class="approach-panel approach-objective">
+          <span class="approach-arrow" aria-hidden="true">→</span>
+          <p>Predictive Performance + Interpretability</p>
+        </div>
+      </li>
+    </ol>
+  </div>
+  <div class="research-controls"><button type="button" data-research-replay hidden>Replay reveal</button></div>
+  <aside class="notes">Paola · 20 seconds. We start with length and timing, then test richer feature sets individually or in combination. For each matched pair, we subtract B’s feature vector from A’s. Regularized logistic regression predicts the probability A wins. We look at predictive performance and interpretability.</aside>
+</section>
+
+<!-- Step by step (hidden) -->
+<!-- <section class="slide" aria-label="Length is the biggest predictor">
   <div class="slide-head">
     <p class="eyebrow">Visualizing the data</p>
     <h2>Length is the single biggest predictor</h2>
@@ -343,29 +459,22 @@
   <div class="view-body live" data-live="dots" data-data="dots" data-opts='{"stepper":true}'><p class="loading">Loading…</p></div>
   <p class="hint">Press <kbd>→</kbd> to move through the six steps.</p>
   <aside class="notes">Each dot is one opening reply (6,912). Step through: split by outcome, sort by length, then one dot per pair by how much longer the winner was (63% longer won), then only pairs within 50 words (53%), then timing (54% earlier won).</aside>
-</section>
+</section> -->
 
-<!-- 12 · Semantic features couldn't match length -->
-<section class="slide" aria-label="Semantic features">
+<!-- 11 · Fallacies -->
+<section class="slide opening-slide" aria-labelledby="fallacies-title">
   <div class="slide-head">
     <p class="eyebrow">Looking for semantic signal</p>
-    <h2>Simple semantic features didn’t come close to length</h2>
+    <h2 id="fallacies-title">Fallacies looked persuasive until we controlled for length</h2>
   </div>
-  <div class="slide-body cols-2">
-    <div class="stat-grid">
-      <div class="stat"><div class="num">0.70</div><p>AUC from length and timing alone</p></div>
-      <div class="stat"><div class="num">0.57</div><p>AUC from 18 argument features with length and timing removed: fallacies, hedges, sources, analogies, numbers, moral words</p></div>
-    </div>
-    <div class="chart-box">
-      <h3>Fallacies looked persuasive, until we controlled for length</h3>
-      <div class="chart" data-chart="fallacies"></div>
-      <p class="note">Evan’s fallacy classifier on comments from the same posts. Longer comments contain more of everything, fallacies included.</p>
-    </div>
+  <div class="chart-box">
+    <div class="chart" data-chart="fallacies"></div>
+    <p class="note">Evan’s fallacy classifier on comments from the same posts. Longer comments contain more of everything, fallacies included.</p>
   </div>
   <aside class="notes">Raw, every fallacy type goes with about 1.6–2× higher odds of a delta. Compare comments in the same post at the same length and every odds ratio is about 1. The flags were measuring length.</aside>
 </section>
 
-<!-- 13 · Length matching -->
+<!-- 12 · Length matching -->
 <section class="slide" aria-label="Length matching">
   <div class="slide-head">
     <p class="eyebrow">Controlling for length</p>
@@ -375,7 +484,7 @@
   <aside class="notes">Start with “Longer reply” and drag the limit down to 30 words: 63% falls to about 52%. Then switch to “Reply with a link”: it stays near 66%. “Reply with numbers” drops to a coin flip, like length.</aside>
 </section>
 
-<!-- 14 · Links, hedges, causal -->
+<!-- 13 · Links, hedges, causal -->
 <section class="slide" aria-label="Links, hedging and causal language">
   <div class="slide-head">
     <p class="eyebrow">Argument features, adjusted for length and time</p>
@@ -394,7 +503,7 @@
   <aside class="notes">Small but real for links. Hedges are flat. “Because / therefore” words lean slightly negative once length is held fixed, possibly because they pad a reply without adding new content.</aside>
 </section>
 
-<!-- 15 · Semantic differences after controlling -->
+<!-- 14 · Semantic differences after controlling -->
 <section class="slide" aria-label="Semantic differences after controls">
   <div class="slide-head">
     <p class="eyebrow">When we control for length and time…</p>
@@ -504,7 +613,7 @@
   <aside class="notes">About 60–90 seconds with the demo. H2 uses flexible P6, including length and timing. H10 adds all 25 argumentative features. The point estimate favors H10 slightly, but the interval includes both improvement and deterioration. The 40 and 28 counts describe changed decisions at 50%. For the demo, open the explorer’s default corrected case, expand Argumentative quality, select Evidence integration, and click a highlighted passage to show the archived run and evidence. The log-odds breakdown describes model reliance on that case.</aside>
 </section>
 
-<!-- 19 · Conversation structure -->
+<!-- 18 · Conversation structure -->
 <section class="slide" aria-label="Comment trees">
   <div class="slide-head">
     <p class="eyebrow">Conversation structure</p>
@@ -514,7 +623,7 @@
   <aside class="notes">Each circle is one discussion. Click one to zoom in and read the exchange that won. Paola’s branch analysis finds the same pattern: chains that won a delta averaged 2.4 OP replies, against 0.66 for chains that didn’t.</aside>
 </section>
 
-<!-- 20 · Closing -->
+<!-- 19 · Closing -->
 <section class="slide" aria-label="Closing thoughts">
   <div class="slide-head">
     <p class="eyebrow">Closing thoughts</p>
@@ -526,7 +635,7 @@
   <aside class="notes">Return to the research question. Length and timing predict delta winners well. The argument features give us concrete reasoning and evidence to inspect case by case.</aside>
 </section>
 
-<!-- 21 · Thanks -->
+<!-- 20 · Thanks -->
 <section class="slide statement" aria-label="Questions">
   <p class="eyebrow">Thank you</p>
   <p class="big-q">Questions?</p>
@@ -535,6 +644,28 @@
     <li>Paper: Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), <a href="https://www.cs.cornell.edu/~cristian/pdfs/winning_arguments.pdf" target="_blank" rel="noopener">“Winning Arguments,”</a> WWW 2016</li>
   </ul>
   <aside class="notes">The gallery has all nine views, including ones we skipped (one day on the subreddit, topics, word markers).</aside>
+</section>
+
+<!-- Appendix · Held-out pair accuracy -->
+<section class="slide opening-slide" aria-labelledby="pair-accuracy-title">
+  <div class="slide-head">
+    <p class="eyebrow">Appendix · Pairwise modeling</p>
+    <h2 id="pair-accuracy-title">Accuracy on 807 held-out pairs</h2>
+    <p class="lead">Which of the two matched replies received the delta?</p>
+  </div>
+  <div class="chart-box baseline-chart">
+    <table class="table-mini">
+      <thead><tr><th scope="col">Model or rule</th><th scope="col">Accuracy</th></tr></thead>
+      <tbody>
+        <tr><td>Coin flip</td><td>50.0%</td></tr>
+        <tr><td>Always pick the longer reply</td><td>65.6%</td></tr>
+        <tr><td>TF-IDF word model</td><td>67.5%</td></tr>
+        <tr class="emph"><td>Length + transparent features</td><td>70.4%</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Pairwise logistic regression, trained on 3,456 pairs. The transparent model includes timing and back-and-forth with the OP.</p>
+  </div>
+  <aside class="notes">On the held-out pair task, the TF-IDF word model is slightly ahead of the longer-reply rule. These results report accuracy on matched pairs.</aside>
 </section>
 
 </main>
@@ -587,4 +718,5 @@
 <script src="js/deck_argumentative.js"></script>
 <script src="js/deck_pair.js"></script>
 <script src="js/deck_pipeline.js"></script>
+<script src="js/deck_research.js"></script>
 <script src="js/deck.js"></script>
