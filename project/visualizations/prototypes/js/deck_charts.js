@@ -161,11 +161,33 @@ window.DeckCharts = (() => {
     }
   }
 
+  function argumentHeldout(node) {
+    // Held-out primary comparison, Gemini complete. Source: evaluation/primary_comparison.csv.
+    const low = -0.011333877810725548, point = -0.0014578904461943765, high = 0.00907730646046506;
+    const f = em(node), w = H.innerWidth(node), h = f * 7;
+    const x = d3.scaleLinear().domain([-0.015, 0.015]).range([f * 2.3, w - f * 2.3]);
+    const mid = f * 3, axis = h - f * 1.75;
+    const svg = svgIn(node, w, h).attr("role", "img")
+      .attr("aria-label", "H10 minus H2 log loss. Point estimate minus 0.00146, with a 95% interval from minus 0.01133 to plus 0.00908, crossing zero.");
+    svg.selectAll("g.axis").data([0]).join("g").attr("class", "axis").attr("transform", `translate(0,${axis})`)
+      .call(d3.axisBottom(x).tickValues([-0.01, 0, 0.01]).tickFormat(value => value === 0 ? "0" : d3.format("+.3f")(value)));
+    svg.selectAll("line.ref").data([0]).join("line").attr("class", "ref")
+      .attr("x1", x(0)).attr("x2", x(0)).attr("y1", f * 1.2).attr("y2", axis);
+    svg.selectAll("line.argument-interval").data([[low, high]]).join("line").attr("class", "ci argument-interval")
+      .attr("x1", ([a]) => x(a)).attr("x2", ([, b]) => x(b)).attr("y1", mid).attr("y2", mid);
+    svg.selectAll("line.argument-cap").data([low, high]).join("line").attr("class", "ci argument-cap")
+      .attr("x1", x).attr("x2", x).attr("y1", mid - f * .35).attr("y2", mid + f * .35);
+    svg.selectAll("circle.dot").data([point]).join("circle").attr("class", "dot").attr("cx", x).attr("cy", mid).attr("r", f * .42);
+    svg.selectAll("text.dir").data([[-.01, "H10 improves"], [.01, "H10 worsens"]]).join("text")
+      .attr("class", "muted dir").attr("x", ([value]) => x(value)).attr("y", f).attr("text-anchor", "middle").text(([, label]) => label);
+  }
+
   return {
     timing,
     models,
     fallacies: (node) => oddsChart(node, FALLACIES.map(([label, raw, or, lo, hi]) => ({ label, raw, or, lo, hi })), { domain: [0.7, 2.2], raw: true }),
     features: (node) => oddsChart(node, FEATURES, { domain: [0.78, 1.5] }),
     semantic: (node) => oddsChart(node, SEMANTIC, { domain: [0.62, 1.3] }),
+    "argument-heldout": argumentHeldout,
   };
 })();
