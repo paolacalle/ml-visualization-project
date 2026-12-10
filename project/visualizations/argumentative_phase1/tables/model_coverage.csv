@@ -1,0 +1,13 @@
+cohort,model_name,delta_winning_branch,any_valid_replies,scheduled_replies,runs
+full_training,gemini,False,2965,3148,3
+full_training,gpt,False,2658,3148,1
+full_training,gemini,True,3168,3433,3
+full_training,gpt,True,2887,3433,1
+heldout,gemini,False,663,714,3
+heldout,gpt,False,584,714,1
+heldout,gemini,True,739,802,3
+heldout,gpt,True,668,802,1
+pilot,gemini,False,96,100,7
+pilot,gpt,False,100,100,7
+pilot,gemini,True,95,100,7
+pilot,gpt,True,100,100,7

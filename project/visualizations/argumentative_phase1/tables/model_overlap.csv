@@ -1,0 +1,7 @@
+cohort,delta_winning_branch,model_left,model_right,both_valid,left_only,right_only
+full_training,False,gemini,gpt,2513,452,145
+full_training,True,gemini,gpt,2673,495,214
+heldout,False,gemini,gpt,541,122,43
+heldout,True,gemini,gpt,623,116,45
+pilot,False,gemini,gpt,96,0,4
+pilot,True,gemini,gpt,95,0,5
