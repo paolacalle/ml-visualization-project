@@ -181,7 +181,7 @@ function start(data) {
     ["H10", "E5", "Feature fusion vs. full adaptive weighting"],
     ["H2", "E6", "Linguistic vs. raw confidence selection"], ["E6", "E7", "Raw vs. calibrated confidence"],
     ["E6", "E8", "Raw vs. learned confidence multipliers"],
-  ] : presets;
+  ] : data.comparisonPresets ?? presets;
   const ensembleModels = isTraining ? availableModels.filter(id => pairs.some(pair => pair.predictions[id]?.weights)) : [];
   const [defaultReference, defaultComparison] = data.defaultModels ?? ["H2", "H10"];
   const state = {
@@ -1619,11 +1619,11 @@ function start(data) {
 async function launch() {
   const menu = $("dataset");
   const datasets = { heldout: await readData("heldout-data") };
-  const trainingOption = menu.querySelector('[value="train"]');
-  trainingOption.disabled = !$("training-data").textContent.length;
-  if (trainingOption.disabled) trainingOption.textContent += " · unavailable";
+  const hasTraining = Boolean($("training-data").textContent.length);
+  menu.closest("label").hidden = !hasTraining;
   let current = "heldout";
   let cleanup = start(datasets[current]);
+  if (!hasTraining) return;
   menu.onchange = async () => {
     const next = menu.value;
     if (next === current || menu.selectedOptions[0]?.disabled) return;

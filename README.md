@@ -1,5 +1,8 @@
 # ml-visualization-project
 
+For the offline results visualization, see the
+[three-model team explorer](project/visualizations/prediction_deviation_explorer/README.md#share-the-three-model-explorer-with-the-team).
+
 Install the shared data package from this directory in your Python environment:
 
 ```bash

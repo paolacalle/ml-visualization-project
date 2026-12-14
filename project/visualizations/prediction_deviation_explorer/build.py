@@ -4,14 +4,17 @@ import argparse
 import base64
 from collections import defaultdict
 from contextlib import closing
+import csv
 import gzip
 import hashlib
+from io import StringIO
 import json
 import math
 from pathlib import Path
 import re
 import sqlite3
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pyarrow.parquet as pq
 
@@ -29,6 +32,17 @@ MODELS = {
     "H11": "Linguistic and selected argumentative quality features",
     "Latent": "Latent representation",
 }
+TEAM_MODELS = {
+    "H2": f"Baseline ({MODELS['H2']})",
+    "H3": f"Augmented ({MODELS['H3']})",
+    "H10": f"Combined ({MODELS['H10']})",
+}
+TEAM_PRESETS = [
+    ("H2", "H3", "Baseline vs. augmented"),
+    ("H2", "H10", "Baseline vs. combined"),
+    ("H3", "H10", "Augmented vs. combined"),
+]
+TEAM_OUTPUT = HERE / "dist/team-model-comparison.html"
 TOLERANCE = 1e-10
 
 
@@ -45,7 +59,7 @@ def logit(p):
     return math.log(p) - math.log1p(-p)
 
 
-def load_predictions(visual):
+def load_predictions(visual, models=MODELS):
     cohort = {}
     for row in rows(visual, "pairs", filters=[(POLICY, "=", True)]):
         if row["pair_id"] in cohort:
@@ -54,7 +68,8 @@ def load_predictions(visual):
 
     predictions = defaultdict(dict)
     seen = set()
-    for row in rows(visual, "predictions", filters=[("policy", "=", POLICY), ("model", "in", list(MODELS))]):
+    model_filter = [("policy", "=", POLICY), ("model", "in", list(models))]
+    for row in rows(visual, "predictions", filters=model_filter):
         pair_id, model = row["pair_id"], row["model"]
         pair = cohort[pair_id]
         keys = ("post_id", "discussion_id", "a_comment_id", "b_comment_id", "a_wins", "actual_winner_reply_id")
@@ -80,7 +95,7 @@ def load_predictions(visual):
     contributions = defaultdict(dict)
     for row in rows(visual, "feature_log_odds_contributions", [
         "pair_id", "model", "feature", "log_odds_contribution_actual_winner", "applied_model", "baseline_fallback",
-    ], [("policy", "=", POLICY), ("model", "in", list(MODELS))]):
+    ], model_filter):
         key = row["pair_id"], row["model"]
         if row["baseline_fallback"] or row["model"] != row["applied_model"]:
             continue
@@ -117,7 +132,7 @@ def load_predictions(visual):
         "predictions": predictions[pair_id], "argument": arguments[pair_id],
     } for pair_id, row in cohort.items()]
     registry = [{"id": model, "label": label, "coverage": sum(model in pair["predictions"] for pair in pairs)}
-                for model, label in MODELS.items()]
+                for model, label in models.items()]
     return pairs, registry, max_residual, incompatible
 
 
@@ -292,7 +307,50 @@ def demo_pair(pairs, replies):
     return {"pair": pair_id, "feature": feature}
 
 
-def build(heldout, output, ensemble_visual=None):
+def write_team_bundle(output, html, payload, pairs):
+    predictions = StringIO(newline="")
+    writer = csv.writer(predictions)
+    writer.writerow([
+        "pair_id", "discussion_id", "reply_a_id", "reply_b_id", "length_regime",
+        "actual_winner_side", "model", "probability_a_wins", "probability_actual_winner",
+        "predicted_winner_side", "correctness_credit",
+    ])
+    for pair in pairs:
+        for model, prediction in pair["predictions"].items():
+            writer.writerow([
+                pair["id"], pair["discussion"], pair["a"], pair["b"], pair["regime"],
+                "A" if pair["aWins"] else "B", model, prediction["a"], prediction["win"],
+                (prediction["side"] or "").upper(), prediction["credit"],
+            ])
+
+    readme = f"""# Three-model comparison explorer
+
+Open `team-model-comparison.html` in a browser to use the explorer offline.
+
+- `predictions.csv` has one row per model and pair. A blank predicted winner
+  indicates a tie and earns 0.5 correctness credit.
+- `explorer-data.json` is the exact dataset embedded in the HTML. It includes
+  pair IDs, predictions, log-odds feature contributions, posts, replies, and
+  annotation evidence for the interactive case inspector.
+
+The models are H2 (Baseline, Linguistic P6), H3 (Augmented, Argumentative only),
+and H10 (Combined, Linguistic and argumentative). The data covers {len(pairs):,}
+Gemini-complete held-out pairs. The HTML and JSON contain the original post and
+reply text, so use your team's private sharing channel.
+"""
+    bundle = output.with_name(f"{output.stem}-bundle.zip")
+    with TemporaryDirectory(dir=output.parent) as directory:
+        temporary_bundle = Path(directory) / bundle.name
+        with ZipFile(temporary_bundle, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr("team-model-comparison.html", html)
+            archive.writestr("explorer-data.json", payload)
+            archive.writestr("predictions.csv", predictions.getvalue())
+            archive.writestr("README.md", readme)
+        temporary_bundle.replace(bundle)
+    print(f"Built {bundle} with the offline explorer and its data.")
+
+
+def build(heldout, output, ensemble_visual=None, *, team=False):
     visual = heldout / "evaluation/visualization"
     manifest = json.loads((visual / "manifest.json").read_text())
     for name in ("pairs", "predictions", "feature_log_odds_contributions", "pair_argumentative_features",
@@ -308,20 +366,25 @@ def build(heldout, output, ensemble_visual=None):
     }.items():
         if digest(heldout / "prepared" / filename) != expected:
             raise ValueError(f"The prepared input fingerprint differs for {filename}.")
-    pairs, registry, residual, incompatible = load_predictions(visual)
+    pairs, registry, residual, incompatible = load_predictions(visual, TEAM_MODELS if team else MODELS)
+    if team:
+        missing = [model["id"] for model in registry if not model["coverage"]]
+        if missing:
+            raise ValueError(f"Team export is missing held-out predictions for {', '.join(missing)}.")
     discussions, replies, keys = load_sources(heldout, pairs)
     schedule = load_annotations(heldout, visual, discussions, replies, keys)
     validate_feature_provenance(pairs, replies)
     data = {"pairs": pairs, "posts": discussions, "replies": replies, "featureGroups": manifest["features"],
             "annotationSchedule": schedule, "tolerance": TOLERANCE, "demo": demo_pair(pairs, replies),
             "models": registry, "evaluationTotal": manifest["pairs"], "policy": POLICY}
-    packed = base64.b64encode(gzip.compress(json.dumps(
-        data, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
-    ).encode(), mtime=0)).decode()
-    if ensemble_visual is None:
+    if team:
+        data["comparisonPresets"] = TEAM_PRESETS
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    packed = base64.b64encode(gzip.compress(payload, mtime=0)).decode()
+    if not team and ensemble_visual is None:
         default = heldout.parent / "full_training/predictive/ensembles/visualization.json.gz"
         ensemble_visual = default if default.is_file() else None
-    training_data = base64.b64encode(ensemble_visual.read_bytes()).decode() if ensemble_visual else ""
+    training_data = base64.b64encode(ensemble_visual.read_bytes()).decode() if not team and ensemble_visual else ""
     replacements = {
         "DATA": packed, "TRAINING": training_data, "D3": (HERE / "vendor/d3.min.js").read_text(),
         "D3_LICENSE": "<!-- D3 redistribution notice\n" + (HERE / "vendor/D3-LICENSE").read_text() + "-->",
@@ -334,6 +397,8 @@ def build(heldout, output, ensemble_visual=None):
         target.write(html)
     Path(target.name).replace(output)
     print(f"Built {output} with {len(pairs)} pairs and {len(discussions)} discussions.")
+    if team:
+        write_team_bundle(output, html, payload, pairs)
     print(f"Maximum log-odds reconstruction residual: {residual:.3g}.")
     if incompatible:
         print(f"{incompatible} prediction rows have contribution exports that failed log-odds reconstruction.")
@@ -342,7 +407,10 @@ def build(heldout, output, ensemble_visual=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--heldout", type=Path, default=HELDOUT)
-    parser.add_argument("--output", type=Path, default=HERE / "index.html")
-    parser.add_argument("--ensemble-visual", type=Path, help="Explicit path to the training-only visualization.json.gz.")
+    parser.add_argument("--output", type=Path, help="Override the output HTML path.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--ensemble-visual", type=Path, help="Explicit path to the training-only visualization.json.gz.")
+    mode.add_argument("--team", action="store_true", help="Bundle the offline explorer and data for held-out H2, H3, and H10.")
     options = parser.parse_args()
-    build(options.heldout, options.output, options.ensemble_visual)
+    output = options.output or (TEAM_OUTPUT if options.team else HERE / "index.html")
+    build(options.heldout, output, options.ensemble_visual, team=options.team)

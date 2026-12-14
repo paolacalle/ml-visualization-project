@@ -1,5 +1,38 @@
 # Multi-Model Comparison Explorer
 
+## Share the three-model explorer with the team
+
+Share `dist/team-model-comparison-bundle.zip` from this directory in your team's
+private folder or channel. Teammates can extract the ZIP and open the HTML in a
+browser offline. The model menus and presets cover the three presentation models
+on the same 705 Gemini-complete held-out pairs.
+
+| Bundle file | What to use it for |
+| --- | --- |
+| `team-model-comparison.html` | Run the explorer offline, including the case inspector |
+| `predictions.csv` | Analyze 2,115 model-by-pair predictions in a spreadsheet or notebook |
+| `explorer-data.json` | Read the exact data the HTML uses, including probabilities, feature contributions, text, and annotation evidence |
+| `README.md` | Identify the models and interpret the prediction fields |
+
+For browser-only use, share `dist/team-model-comparison.html` directly.
+
+| Team label | Frozen model |
+| --- | --- |
+| Baseline | H2 · Linguistic P6 |
+| Augmented | H3 · Argumentative only |
+| Combined | H10 · Linguistic and argumentative features |
+
+To regenerate the standalone HTML and ZIP from the repository root with PyArrow installed, run
+
+```sh
+.venv/bin/python project/visualizations/prediction_deviation_explorer/build.py --team
+```
+
+Both outputs are Git-ignored. The HTML and JSON contain the original held-out
+posts and replies used by the case inspector.
+
+## Full explorer
+
 Open the generated `index.html` in a modern browser. The slide opens directly from disk and embeds D3, the frozen data, and the application code.
 
 From the repository root, regenerate it with the project Python environment and PyArrow installed.
