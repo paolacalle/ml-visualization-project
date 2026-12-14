@@ -174,14 +174,14 @@ function start(data) {
   const commonPairs = pairs.filter(pair => availableModels.every(model => pair.predictions[model]));
   const isTraining = data.dataset === "train";
   const datasetLabel = isTraining ? "Training nested outer CV" : "Frozen held-out predictions";
-  const comparisonPresets = isTraining ? [
+  const comparisonPresets = data.comparisonPresets ?? (isTraining ? [
     ["H2", "H3", "Linguistic vs. argumentative"], ["H2", "H10", "Linguistic vs. combined"],
     ["H2", "E1", "Linguistic vs. static weighting"], ["E1", "E3", "Static vs. length-adaptive weighting"],
     ["E3", "E4", "Length vs. length and confidence"], ["E4", "E5", "With vs. without annotation reliability"],
     ["H10", "E5", "Feature fusion vs. full adaptive weighting"],
     ["H2", "E6", "Linguistic vs. raw confidence selection"], ["E6", "E7", "Raw vs. calibrated confidence"],
     ["E6", "E8", "Raw vs. learned confidence multipliers"],
-  ] : data.comparisonPresets ?? presets;
+  ] : presets);
   const ensembleModels = isTraining ? availableModels.filter(id => pairs.some(pair => pair.predictions[id]?.weights)) : [];
   const [defaultReference, defaultComparison] = data.defaultModels ?? ["H2", "H10"];
   const state = {

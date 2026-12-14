@@ -4,15 +4,18 @@
 
 Share `dist/team-model-comparison-bundle.zip` from this directory in your team's
 private folder or channel. Teammates can extract the ZIP and open the HTML in a
-browser offline. The model menus and presets cover the three presentation models
-on the same 705 Gemini-complete held-out pairs.
+browser offline. The **Dataset** menu switches between 705 frozen held-out pairs
+and 3,053 training pairs with archived outer-fold predictions. Both views compare
+the same three models on their respective Gemini-complete cohorts.
 
 | Bundle file | What to use it for |
 | --- | --- |
 | `team-model-comparison.html` | Run the explorer offline, including the case inspector |
-| `predictions.csv` | Analyze 2,115 model-by-pair predictions in a spreadsheet or notebook |
-| `explorer-data.json` | Read the exact data the HTML uses, including probabilities, feature contributions, text, and annotation evidence |
-| `README.md` | Identify the models and interpret the prediction fields |
+| `predictions.csv` | Analyze 2,115 held-out model-by-pair predictions |
+| `training-predictions.csv` | Analyze 9,159 out-of-fold model-by-pair predictions with outer fold IDs |
+| `explorer-data.json` | Read the held-out data the HTML uses, including feature contributions and annotation evidence |
+| `results.db` | Query predictions, texts, and archived annotations for the training and held-out cohorts in SQLite |
+| `README.md` | Identify the models, data files, and database tables |
 
 For browser-only use, share `dist/team-model-comparison.html` directly.
 
@@ -28,8 +31,22 @@ To regenerate the standalone HTML and ZIP from the repository root with PyArrow 
 .venv/bin/python project/visualizations/prediction_deviation_explorer/build.py --team
 ```
 
-Both outputs are Git-ignored. The HTML and JSON contain the original held-out
-posts and replies used by the case inspector.
+The build writes both files to `dist/`. The bundle contains original posts and
+replies for both cohorts. To build it, keep the frozen held-out exports and the
+sibling `full_training` export directory available locally.
+
+The database includes the structured extraction and validated spans for
+successful annotation runs, plus status records for failed runs. The training
+case inspector shows the archived run scores. Training graph evidence is
+available in the database. To compare the prediction counts and accuracy by split
+in a SQLite client, run
+
+```sql
+SELECT split, model, COUNT(*) AS pairs, AVG(correctness_credit) AS accuracy
+FROM predictions
+GROUP BY split, model
+ORDER BY split, model;
+```
 
 ## Full explorer
 
