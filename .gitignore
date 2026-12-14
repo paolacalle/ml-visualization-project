@@ -233,3 +233,6 @@ __marimo__/
 
 # Raw datasets (CMV archive is 336 MB; download via README instructions)
 data/
+
+# Team explorer bundle: the SQLite database is over GitHub's 100 MB limit; it ships inside the bundle zip.
+project/visualizations/prediction_deviation_explorer/dist/team-model-comparison-bundle/results.db

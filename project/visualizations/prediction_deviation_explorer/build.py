@@ -35,16 +35,18 @@ MODELS = {
     "Latent": "Latent representation",
 }
 TEAM_MODELS = {
-    "H2": f"Baseline ({MODELS['H2']})",
-    "H3": f"Augmented ({MODELS['H3']})",
-    "H10": f"Combined ({MODELS['H10']})",
+    "H2": "Text measures",
+    "H3": "Argument structure",
+    "H10": "Combined",
 }
 TEAM_PRESETS = [
-    ("H2", "H3", "Baseline vs. augmented"),
-    ("H2", "H10", "Baseline vs. combined"),
-    ("H3", "H10", "Augmented vs. combined"),
+    ("H2", "H3", "Text measures vs. Argument structure"),
+    ("H2", "H10", "Text measures vs. Combined"),
+    ("H3", "H10", "Argument structure vs. Combined"),
 ]
 TEAM_OUTPUT = HERE / "dist/team-model-comparison.html"
+TEAM_TITLE = "Modelling Arguments: Comparing Approaches"
+TEAM_CREDITS = "Paola Calle, Evan Powell, George Buck and David Lopez · Group 18"
 TOLERANCE = 1e-10
 
 
@@ -357,6 +359,9 @@ Use **Dataset** to switch between the frozen held-out results and training
 out-of-fold predictions. Each training prediction was scored in its outer
 validation fold.
 
+The page calls the held-out pairs **Test pairs**. The data files and the database
+call them held-out (`heldout`).
+
 - `predictions.csv` and `training-predictions.csv` contain the predictions for
   the held-out and training cohorts, respectively. A blank predicted winner
   indicates a tie and earns 0.5 correctness credit. The training CSV includes
@@ -368,8 +373,9 @@ validation fold.
   and `replies` for the original text. Join predictions to pairs on `split`
   and `pair_id`. In this database, the split values are `train` and `heldout`.
 
-The models are H2 (Baseline, Linguistic P6), H3 (Augmented, Argumentative only),
-and H10 (Combined, Linguistic and argumentative). The data covers {len(data['pairs']):,}
+The data files identify the models by ID: H2 is Text measures (linguistic P6
+features, length, and timing), H3 is Argument structure (argumentative features
+only), and H10 is Combined (both sets). The data covers {len(data['pairs']):,}
 held-out pairs and {len(training['pairs']):,} training pairs under the Gemini-complete
 policy. The bundle includes original post and reply text for both cohorts. Use
 your team's private sharing channel.
@@ -392,6 +398,40 @@ your team's private sharing channel.
             archive.writestr("README.md", readme)
         temporary_bundle.replace(bundle)
     print(f"Built {bundle} with the offline explorer and its data.")
+
+
+def render(packed, training_data, *, team=False):
+    replacements = {
+        "DATA": packed, "TRAINING": training_data, "D3": (HERE / "vendor/d3.min.js").read_text(),
+        "D3_LICENSE": "<!-- D3 redistribution notice\n" + (HERE / "vendor/D3-LICENSE").read_text() + "-->",
+        "CSS": (HERE / "slide.css").read_text(), "APP": (HERE / "explorer.js").read_text(),
+        "INTRO": (HERE / "team_intro.html").read_text() if team else "",
+    }
+    page = (HERE / "slide.html").read_text()
+    if team:
+        page = page.replace("Multi-Model Comparison Explorer", TEAM_TITLE)
+        page = page.replace('<p id="comparison-subtitle">Test pairs</p>',
+                            f'<p id="comparison-subtitle" data-fixed>{TEAM_CREDITS}</p>')
+    return re.sub(r"<!-- (DATA|TRAINING|D3|D3_LICENSE|CSS|APP|INTRO) -->", lambda m: replacements[m[1]], page)
+
+
+def write_html(output, html):
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as target:
+        target.write(html)
+    Path(target.name).replace(output)
+
+
+def rebuild_from(source, output, *, team=False):
+    """Re-render the page from the current sources, reusing the data embedded in a built HTML file."""
+    html = source.read_text(encoding="utf-8")
+    blobs = {}
+    for name in ("heldout-data", "training-data"):
+        match = re.search(rf'<script id="{name}" type="application/octet-stream">([^<]*)</script>', html)
+        if match is None:
+            raise ValueError(f"{source} has no embedded {name} block.")
+        blobs[name] = match[1]
+    write_html(output, render(blobs["heldout-data"], blobs["training-data"], team=team))
+    print(f"Rebuilt {output} from the sources, reusing the data embedded in {source}.")
 
 
 def build(heldout, output, ensemble_visual=None, *, team=False):
@@ -432,19 +472,11 @@ def build(heldout, output, ensemble_visual=None, *, team=False):
     else:
         ensemble_visual = ensemble_visual or (default_training if default_training.is_file() else None)
         training_data = base64.b64encode(ensemble_visual.read_bytes()).decode() if ensemble_visual else ""
-    replacements = {
-        "DATA": packed, "TRAINING": training_data, "D3": (HERE / "vendor/d3.min.js").read_text(),
-        "D3_LICENSE": "<!-- D3 redistribution notice\n" + (HERE / "vendor/D3-LICENSE").read_text() + "-->",
-        "CSS": (HERE / "slide.css").read_text(), "APP": (HERE / "explorer.js").read_text(),
-    }
-    html = re.sub(r"<!-- (DATA|TRAINING|D3|D3_LICENSE|CSS|APP) -->", lambda m: replacements[m[1]],
-                  (HERE / "slide.html").read_text())
+    html = render(packed, training_data, team=team)
     output.parent.mkdir(parents=True, exist_ok=True)
     if team:
         write_team_bundle(output, html, payload, data, training, heldout)
-    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as target:
-        target.write(html)
-    Path(target.name).replace(output)
+    write_html(output, html)
     print(f"Built {output} with {len(pairs)} pairs and {len(discussions)} discussions.")
     print(f"Maximum log-odds reconstruction residual: {residual:.3g}.")
     if incompatible:
@@ -457,6 +489,11 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, help="Override the output HTML path.")
     parser.add_argument("--ensemble-visual", type=Path, help="Explicit path to the training-only visualization.json.gz.")
     parser.add_argument("--team", action="store_true", help="Bundle the explorer and SQLite results for H2, H3, and H10.")
+    parser.add_argument("--reuse-data", type=Path, metavar="HTML",
+                        help="Skip the exports and reuse the data embedded in an already built HTML file.")
     options = parser.parse_args()
     output = options.output or (TEAM_OUTPUT if options.team else HERE / "index.html")
-    build(options.heldout, output, options.ensemble_visual, team=options.team)
+    if options.reuse_data:
+        rebuild_from(options.reuse_data, output, team=options.team)
+    else:
+        build(options.heldout, output, options.ensemble_visual, team=options.team)

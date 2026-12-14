@@ -21,9 +21,11 @@ For browser-only use, share `dist/team-model-comparison.html` directly.
 
 | Team label | Frozen model |
 | --- | --- |
-| Baseline | H2 · Linguistic P6 |
-| Augmented | H3 · Argumentative only |
+| Text measures | H2 · Linguistic P6 |
+| Argument structure | H3 · Argumentative only |
 | Combined | H10 · Linguistic and argumentative features |
+
+The team build reads these display names, its default comparison, and the controls it hides from the `explorer-config` block in `team_intro.html`.
 
 To regenerate the standalone HTML and ZIP from the repository root with PyArrow installed, run
 
