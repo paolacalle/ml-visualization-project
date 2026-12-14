@@ -495,6 +495,7 @@ main.deck { position: fixed; inset: 0; padding: 0; }
 .links-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: var(--s-lead); }
 .links-list a { color: var(--ink); text-underline-offset: 4px; }
 .contribution-list { display: grid; gap: 0.6em; padding-inline-start: 1.5em; }
+.slide > .note a { color: var(--ink); text-underline-offset: 3px; }
 
 /* fragments: hidden until the presenter advances */
 .fragment { opacity: 0; transform: translateY(8px); transition: opacity 300ms, transform 300ms; }

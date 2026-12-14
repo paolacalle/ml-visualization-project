@@ -1,4 +1,4 @@
-<title>Anatomy of an Argument</title>
+<title>Seeing Persuasion</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <script>
   // Slides default to the light theme (projectors); T switches and the choice is remembered.
@@ -21,8 +21,8 @@
 <section class="slide opening-slide centered" aria-labelledby="deck-title">
   <div class="slide-head">
     <p class="eyebrow">r/ChangeMyView · persuasion in online discussion</p>
-    <h1 id="deck-title">Anatomy of an Argument</h1>
-    <p class="lead">A visual investigation of persuasion through machine learning.</p>
+    <h1 id="deck-title">Seeing Persuasion</h1>
+    <p class="lead">Extracting and visualizing the components that predict a convincing argument</p>
   </div>
   <p class="note">Team 18 · Paola Calle · Evan Powell · George Buck · David Lopez</p>
   <aside class="notes">Introduce the team. Keys: arrow keys or a clicker move through slides; N shows these notes; F is full screen; T switches light and dark.</aside>
@@ -960,16 +960,6 @@ Positive agreement excludes shared zeros and measures repeatability between runs
   <aside class="notes">Paola · 50 seconds. 0–8 s: Open the explorer and keep the H2 versus H10 preset. Choose a disagreement from Prediction transitions, or use the default corrected example. 8–18 s: Compare the two replies and the shared post. 18–32 s: Show both graphs, select Evidence integration or another relevant feature, then click the quoted evidence. 32–40 s: If available, switch between two successful annotation runs and compare their scores and graphs. 40–50 s: Open the log-odds breakdown and trace the contribution that changes the prediction. Contributions explain this model’s score on this pair.</aside>
 </section>
 
-<!-- 18 · Conversation structure -->
-<section class="slide" aria-label="Comment trees">
-  <div class="slide-head">
-    <p class="eyebrow">Conversation structure</p>
-    <h2>Most deltas go to the first reply, but chains where the OP writes back win more often</h2>
-  </div>
-  <div class="view-body live" data-live="forest" data-data="forest"><p class="loading">Loading…</p></div>
-  <aside class="notes">Each circle is one discussion. Click one to zoom in and read the exchange that won. Paola’s branch analysis finds the same pattern: chains that won a delta averaged 2.4 OP replies, against 0.66 for chains that didn’t.</aside>
-</section>
-
 <!-- 19 · Closing -->
 <section class="slide" aria-label="Closing thoughts">
   <div class="slide-head">
@@ -986,15 +976,15 @@ Positive agreement excludes shared zeros and measures repeatability between runs
   <aside class="notes">Return to the research question. Length and timing predict delta winners well. The argument features give us concrete reasoning and evidence to inspect case by case.</aside>
 </section>
 
-<!-- 20 · Thanks -->
-<section class="slide statement" aria-label="Questions">
-  <p class="eyebrow">Thank you</p>
-  <p class="big-q">Questions?</p>
-  <ul class="links-list">
-    <li>Explore the visualizations: <a href="https://georgebuck.github.io/ml-visualization-project/" target="_blank" rel="noopener">georgebuck.github.io/ml-visualization-project</a></li>
-    <li>Paper: Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), <a href="https://www.cs.cornell.edu/~cristian/pdfs/winning_arguments.pdf" target="_blank" rel="noopener">“Winning Arguments,”</a> WWW 2016</li>
-  </ul>
-  <aside class="notes">The gallery has all nine views, including ones we skipped (one day on the subreddit, topics, word markers).</aside>
+<!-- Thanks · questions over an explore map of real discussions -->
+<section class="slide" aria-label="Questions">
+  <div class="slide-head">
+    <p class="eyebrow">Thank you</p>
+    <h2>Questions?</h2>
+  </div>
+  <div class="view-body live" data-live="forest" data-data="forest" data-opts='{"explore":true}'><p class="loading">Loading…</p></div>
+  <p class="note">Explore all of our visualizations: <a href="https://georgebuck.github.io/ml-visualization-project/" target="_blank" rel="noopener">georgebuck.github.io/ml-visualization-project</a> · Paper: Tan, Niculae, Danescu-Niculescu-Mizil and Lee (2016), <a href="https://www.cs.cornell.edu/~cristian/pdfs/winning_arguments.pdf" target="_blank" rel="noopener">“Winning Arguments,”</a> WWW 2016</p>
+  <aside class="notes">Leave this up during questions. Each circle is one real discussion that ended in a delta. Click one to zoom in and read the exchange that won; Esc or “Back to all discussions” returns to the map, and “Open a random discussion” picks one for you. The online gallery has all nine views.</aside>
 </section>
 
 <!-- Team contributions -->

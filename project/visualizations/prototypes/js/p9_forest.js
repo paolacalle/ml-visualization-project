@@ -1,8 +1,11 @@
 // Comment trees: 140 discussions packed together (d3.pack), each drawn as its radial reply tree (d3.tree).
 // Blue paths run from the post to a comment that won a delta. Clicking a discussion zooms in
 // (d3.interpolateZoom) and shows the exchange along that path. Canvas draws the ~10k comments.
+// opts.explore: map only, for the closing Questions slide. The side panel keeps the key and the way into a
+// discussion, but drops the charts and figures about when and how deltas are won.
 PROTOS.forest = {
-  init(root) {
+  init(root, opts = {}) {
+    const explore = Boolean(opts.explore);
     const F = PROTO_DATA.forest;
     const threads = F.threads.map(prepare);
     const ROLE = ["Another commenter", "OP", "Challenger"];
@@ -32,10 +35,10 @@ PROTOS.forest = {
     const stage = layout.append("div").attr("class", "forest-stage");
     const canvas = stage.append("canvas").node();
     const side = layout.append("div").attr("class", "forest-side");
+    const treesSource = `Trees: ${threads.length} discussions with at least one delta, sampled at random from ${H.int(F.pool)} in the training period. `;
+    const chartsSource = `Charts: all ${H.int(F.posts)} posts and ${H.int(F.deltas)} deltas in the training period. A chain is a top-level reply and everything below it. `;
     R.append("p").attr("class", "source").text(
-      `Trees: ${threads.length} discussions with at least one delta, sampled at random from ${H.int(F.pool)} in the training period. ` +
-      `Charts: all ${H.int(F.posts)} posts and ${H.int(F.deltas)} deltas in the training period. A chain is a top-level reply and everything below it. ` +
-      "Usernames are left out; \"Challenger\" is whoever wrote the chain's first comment.");
+      treesSource + (explore ? "" : chartsSource) + "Usernames are left out; \"Challenger\" is whoever wrote the chain's first comment.");
 
     // ---------------------------------------------------------------- side panel: overview
     const overview = side.append("div").attr("class", "forest-panel");
@@ -45,16 +48,22 @@ PROTOS.forest = {
     key.append("span").html('<i class="kdot" style="background:var(--win)"></i>Won a delta');
     key.append("span").html('<i class="kline"></i>Path from the post');
 
-    overview.append("h4").text("When the delta was won");
-    overview.append("p").attr("class", "chart-note").text("How many times the OP had already replied in that chain");
-    const whenChart = overview.append("svg").attr("class", "forest-bars");
-    overview.append("h4").text("Chance a chain ends in a delta");
-    overview.append("p").attr("class", "chart-note").text("By how many times the OP replies in it, not counting the award");
-    const rateChart = overview.append("svg").attr("class", "forest-rate");
-    const who = overview.append("p").attr("class", "readout");
-    who.append("span").text("The person who started the chain won ");
-    who.append("b").text(H.pct(F.starter_won / F.deltas, 0));
-    who.append("span").text(" of deltas. Someone who joined later won the rest.");
+    let whenChart = null, rateChart = null;
+    if (explore) {
+      overview.append("p").attr("class", "readout").text(
+        `Each circle is one discussion, ${threads.length} in all. Click one to zoom in and read the exchange that won a delta.`);
+    } else {
+      overview.append("h4").text("When the delta was won");
+      overview.append("p").attr("class", "chart-note").text("How many times the OP had already replied in that chain");
+      whenChart = overview.append("svg").attr("class", "forest-bars");
+      overview.append("h4").text("Chance a chain ends in a delta");
+      overview.append("p").attr("class", "chart-note").text("By how many times the OP replies in it, not counting the award");
+      rateChart = overview.append("svg").attr("class", "forest-rate");
+      const who = overview.append("p").attr("class", "readout");
+      who.append("span").text("The person who started the chain won ");
+      who.append("b").text(H.pct(F.starter_won / F.deltas, 0));
+      who.append("span").text(" of deltas. Someone who joined later won the rest.");
+    }
     overview.append("button").attr("type", "button").attr("class", "btn secondary").text("Open a random discussion")
       .on("click", () => focusOn(threads[Math.floor(Math.random() * threads.length)]));
     overview.append("p").attr("class", "chart-note").text("Or click any discussion on the left.");
@@ -157,6 +166,7 @@ PROTOS.forest = {
 
     // ---------------------------------------------------------------- side charts
     function drawCharts() {
+      if (!whenChart) return; // explore mode has no charts
       const w = H.innerWidth(side.node()), k = H.k(root);
       const labels = ["Not yet", "Once", "Twice", "Three or more times"];
       const shares = F.op_before.map((v) => v / F.deltas);
