@@ -1,0 +1,65 @@
+  <script id="explorer-config" type="application/json">{
+    "modelNames": {"H2": "Text measures", "H3": "Argument structure", "H10": "Combined"},
+    "defaultModels": ["H2", "H3"],
+    "hiddenControls": ["model-preset", "evaluation-cohort", "availability"],
+    "demo": {"pair": 348, "feature": "premise_count"}
+  }</script>
+  <div class="intro">
+    <svg class="icon-sprite" aria-hidden="true">
+      <symbol id="icon-H2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.5" y="7.5" width="19" height="9" rx="1.5"/>
+        <path d="M6.5 7.5v3.5M10.5 7.5v2M14.5 7.5v3.5M18.5 7.5v2"/>
+      </symbol>
+      <symbol id="icon-H3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="5" r="2.5"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>
+        <path d="M6.8 16.3 10.7 7.2M17.2 16.3 13.3 7.2"/>
+      </symbol>
+      <symbol id="icon-H10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="3.5" r="2"/><circle cx="6.5" cy="11" r="2"/><circle cx="17.5" cy="11" r="2"/>
+        <path d="M7.6 9.2 10.9 5.3M16.4 9.2 13.1 5.3"/>
+        <rect x="2.5" y="15" width="19" height="6.5" rx="1.25"/>
+        <path d="M6.5 15v2.5M10.5 15v1.5M14.5 15v2.5M18.5 15v1.5"/>
+      </symbol>
+    </svg>
+    <section class="panel intro-card" aria-labelledby="data-heading">
+      <h2 id="data-heading">About the data</h2>
+      <p>The data come from r/ChangeMyView, a Reddit forum where people share an opinion and invite others to change their mind. When a reply succeeds, the poster gives it a delta (Δ).</p>
+      <p>Each case is a pair of replies to the same post. One received a delta, and the other is a similar reply that did not. The models predict which one received the delta. Random guessing would be right half the time. Longer replies win more often, so the <b>Reply length</b> filter can help you compare pairs of similar length.</p>
+      <p>The <b>Dataset</b> switch moves between 705 test pairs, which were kept out of model building, and 3,053 training pairs. Each training prediction comes from a model that had not seen that pair.</p>
+      <p class="disclaimer">The posts and replies were written by Reddit users, and many discuss contested or sensitive topics. The views they express are their own and do not reflect the views of the project team.</p>
+    </section>
+    <section class="panel intro-card" aria-labelledby="models-heading">
+      <h2 id="models-heading">About the models</h2>
+      <p>All three models work the same way. They measure a set of features on each reply and compare the two replies feature by feature. They then combine those differences into a probability that each reply received the delta, using weights learned from the training pairs. The models differ only in which features they use.</p>
+      <div class="model-columns">
+        <article>
+          <h3><svg class="model-icon" aria-hidden="true"><use href="#icon-H2"/></svg>Text measures</h3>
+          <p class="model-kind">10 features</p>
+          <p>Uses features that a program can calculate directly from the reply:</p>
+          <ul>
+            <li>Its length, and how soon it was posted after the original post</li>
+            <li>Whether it includes a link</li>
+            <li>How common its words are</li>
+            <li>Its tone, and how closely its wording matches the original post</li>
+            <li>Four phrasing markers: opening directly, asking a direct question, factual wording, and using “we” or “us”</li>
+          </ul>
+        </article>
+        <article>
+          <h3><svg class="model-icon" aria-hidden="true"><use href="#icon-H3"/></svg>Argument structure</h3>
+          <p class="model-kind">25 features</p>
+          <p>Uses features that describe how the reply argues. A language model (Gemini 2.5 Flash-Lite) read the original post and the reply, identified the claims and how they relate to each other, and recorded the features below. It was not told which reply received the delta. Each reply was annotated three times, and the results were averaged.</p>
+          <ul>
+            <li>The number of claims and supporting reasons</li>
+            <li>Twenty strategies, such as a direct rebuttal, a counterexample, a concession, or statistical evidence</li>
+            <li>Three quality ratings: how well the reasoning is developed, how well evidence is used, and how relevant the reply is to the post</li>
+          </ul>
+          <p>This model does not use length or timing.</p>
+        </article>
+        <article>
+          <h3><svg class="model-icon" aria-hidden="true"><use href="#icon-H10"/></svg>Combined</h3>
+          <p class="model-kind">35 features</p>
+          <p>Uses the features from both other models together. Because the weights are learned together, this model can weigh how the argument is built alongside length, timing, and the other text measures.</p>
+        </article>
+      </div>
+    </section>
+  </div>
