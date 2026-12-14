@@ -1,5 +1,57 @@
 # Multi-Model Comparison Explorer
 
+## Share the three-model explorer with the team
+
+Share `dist/team-model-comparison-bundle.zip` from this directory in your team's
+private folder or channel. Teammates can extract the ZIP and open the HTML in a
+browser offline. The **Dataset** menu switches between 705 frozen held-out pairs
+and 3,053 training pairs with archived outer-fold predictions. Both views compare
+the same three models on their respective Gemini-complete cohorts.
+
+| Bundle file | What to use it for |
+| --- | --- |
+| `team-model-comparison.html` | Run the explorer offline, including the case inspector |
+| `predictions.csv` | Analyze 2,115 held-out model-by-pair predictions |
+| `training-predictions.csv` | Analyze 9,159 out-of-fold model-by-pair predictions with outer fold IDs |
+| `explorer-data.json` | Read the held-out data the HTML uses, including feature contributions and annotation evidence |
+| `results.db` | Query predictions, texts, and archived annotations for the training and held-out cohorts in SQLite |
+| `README.md` | Identify the models, data files, and database tables |
+
+For browser-only use, share `dist/team-model-comparison.html` directly.
+
+| Team label | Frozen model |
+| --- | --- |
+| Text measures | H2 · Linguistic P6 |
+| Argument structure | H3 · Argumentative only |
+| Combined | H10 · Linguistic and argumentative features |
+
+The team build reads these display names, its default comparison, and the controls it hides from the `explorer-config` block in `team_intro.html`.
+
+To regenerate the standalone HTML and ZIP from the repository root with PyArrow installed, run
+
+```sh
+.venv/bin/python project/visualizations/prediction_deviation_explorer/build.py --team
+```
+
+The build writes both files to `dist/`. The bundle contains original posts and
+replies for both cohorts. To build it, keep the frozen held-out exports and the
+sibling `full_training` export directory available locally.
+
+The database includes the structured extraction and validated spans for
+successful annotation runs, plus status records for failed runs. The training
+case inspector shows the archived run scores. Training graph evidence is
+available in the database. To compare the prediction counts and accuracy by split
+in a SQLite client, run
+
+```sql
+SELECT split, model, COUNT(*) AS pairs, AVG(correctness_credit) AS accuracy
+FROM predictions
+GROUP BY split, model
+ORDER BY split, model;
+```
+
+## Full explorer
+
 Open the generated `index.html` in a modern browser. The slide opens directly from disk and embeds D3, the frozen data, and the application code.
 
 From the repository root, regenerate it with the project Python environment and PyArrow installed.

@@ -12,23 +12,29 @@
   <header class="masthead">
     <div>
       <h1>Multi-Model Comparison Explorer</h1>
-      <p id="comparison-subtitle">Frozen held-out predictions</p>
+      <p id="comparison-subtitle">Test pairs</p>
     </div>
     <p class="cohort" id="cohort"></p>
   </header>
-  <p id="load-status" role="status">Loading the frozen held-out data…</p>
+<!-- INTRO -->
+  <p id="load-status" role="status">Loading the test data…</p>
 
   <div id="workspace" hidden>
     <section class="panel comparison-panel" aria-labelledby="model-heading">
+      <div class="comparison-main">
       <div class="panel-head"><h2 id="model-heading">Model comparison</h2></div>
       <div class="controls comparison-controls">
         <label>Dataset <select id="dataset">
-          <option value="heldout">Frozen held-out</option>
-          <option value="train">Training · nested outer predictions</option>
+          <option value="heldout">Test pairs</option>
+          <option value="train">Training pairs</option>
         </select></label>
         <label>Reference model <select id="reference-model"></select></label>
+        <button id="swap-models" class="swap-button" type="button" aria-label="Swap models" title="Swap models">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>
+          </svg>
+        </button>
         <label>Comparison model <select id="comparison-model"></select></label>
-        <button id="swap-models" type="button">Swap models</button>
         <label>Comparison preset <select id="model-preset"></select></label>
         <label>Evaluation cohort <select id="evaluation-cohort">
           <option value="overlap">Selected models’ overlap</option>
@@ -36,77 +42,96 @@
         </select></label>
       </div>
       <p class="muted cohort-detail" id="cohort-detail" role="status"></p>
-      <div class="comparison-summary">
-        <dl class="summary-metrics" id="model-summary"></dl>
-        <div class="deviation-distribution">
-          <h3>Prediction deviation distribution</h3>
-          <div id="deviation-histogram"></div>
-        </div>
+      <div class="summary-metrics" id="model-summary"></div>
       </div>
+        <section class="transitions" aria-labelledby="transitions-heading">
+          <h3 id="transitions-heading">Which model was correct</h3>
+          <div class="matrix" id="matrix" role="group">
+            <span></span><span></span><span class="matrix-axis matrix-column-axis" id="matrix-comparison"></span>
+            <span></span><span></span><span class="matrix-label">Correct</span><span class="matrix-label">Incorrect</span>
+            <span class="matrix-axis matrix-row-axis" id="matrix-reference"></span>
+            <span class="matrix-label matrix-row">Incorrect</span>
+            <button type="button" class="quadrant" data-category="comparison-only"><span class="quadrant-count"></span><span class="quadrant-label"></span></button>
+            <button type="button" class="quadrant" data-category="both-incorrect"><span class="quadrant-count"></span><span class="quadrant-label">Both incorrect</span></button>
+            <span class="matrix-label matrix-row">Correct</span>
+            <button type="button" class="quadrant" data-category="both-correct"><span class="quadrant-count"></span><span class="quadrant-label">Both correct</span></button>
+            <button type="button" class="quadrant" data-category="reference-only"><span class="quadrant-count"></span><span class="quadrant-label"></span></button>
+          </div>
+          <button type="button" class="tie-filter" id="tie-filter" data-category="tie" hidden></button>
+          <p class="muted matrix-note">Select a box to show only those pairs in the scatter plot below. Select it again to show all pairs.</p>
+        </section>
     </section>
     <div class="overview">
-      <section class="panel transitions" aria-labelledby="transitions-heading">
-        <div class="panel-head">
-          <h2 id="transitions-heading">Prediction transitions</h2>
-          <button type="button" id="all-transitions">Show all</button>
-        </div>
-        <div class="matrix" id="matrix" role="group">
-          <span></span><span class="matrix-label" id="comparison-correct"></span><span class="matrix-label" id="comparison-incorrect"></span>
-          <span class="matrix-label matrix-row" id="reference-incorrect"></span>
-          <button type="button" class="quadrant" data-category="comparison-only"><span></span> Comparison only</button>
-          <button type="button" class="quadrant" data-category="both-incorrect"><span></span> Both incorrect</button>
-          <span class="matrix-label matrix-row" id="reference-correct"></span>
-          <button type="button" class="quadrant" data-category="both-correct"><span></span> Both correct</button>
-          <button type="button" class="quadrant" data-category="reference-only"><span></span> Reference only</button>
-        </div>
-        <button type="button" class="tie-filter" id="tie-filter" data-category="tie" hidden></button>
-      </section>
       <section class="panel scatter-panel" aria-labelledby="scatter-heading">
-        <div class="panel-head">
-          <h2 id="scatter-heading">Case scatter plot</h2>
-          <span class="muted metric-count" id="visible-count" role="status"></span>
+        <div class="scatter-side">
+          <div class="panel-head">
+            <h2 id="scatter-heading">Case scatter plot</h2>
+            <div class="scatter-status">
+              <span class="muted metric-count" id="visible-count" role="status"></span>
+              <button type="button" id="all-transitions">Show all pairs</button>
+            </div>
+          </div>
+          <div class="controls scatter-controls">
+            <label>View
+              <select id="axis">
+                <option value="probability">Both win probabilities</option>
+                <option value="change">Difference by outcome</option>
+              </select>
+            </label>
+            <label>Reply length <select id="length"></select></label>
+            <label class="error-slider">
+              <span>Only pairs where a model missed by at least <output class="error-value" for="scatter-error-min">0 pp</output></span>
+              <input type="range" id="scatter-error-min" class="error-range" min="0" max="90" step="5" value="0">
+            </label>
+            <label>Annotation availability <select id="availability" title="Fully successful means all scheduled runs succeeded for both replies. Shared means at least one run succeeded for both. Partial means some scheduled runs succeeded and some are missing."></select></label>
+            <div class="pair-finder">
+              <label>Find a pair <select id="pair-search"></select></label>
+              <button type="button" id="clear-pair">Clear selection</button>
+            </div>
+          </div>
+          <p class="muted scatter-note" id="scatter-note"></p>
         </div>
-        <div class="controls scatter-controls">
-          <label>Horizontal axis
-            <select id="axis">
-              <option value="probability">Reference pairwise win probability</option>
-              <option value="change">Pairwise probability change</option>
-            </select>
-          </label>
-          <label>Length regime <select id="length"></select></label>
-          <label>Annotation availability <select id="availability" title="Fully successful means all scheduled runs succeeded for both replies. Shared means at least one run succeeded for both. Partial means some scheduled runs succeeded and some are missing."></select></label>
-          <label class="discussion-control">Discussion <select id="discussion"></select></label>
-        </div>
-        <p class="muted scatter-note">Pairwise win probabilities are shown for the actual winner.</p>
         <div id="scatter"></div>
-        <div id="scatter-tip" class="tooltip" role="tooltip" hidden></div>
-        <div class="case-control"><label for="case">Selected pair</label><select id="case"></select></div>
+        <div id="scatter-tip" class="tooltip scatter-tooltip" role="tooltip" hidden></div>
       </section>
     </div>
 
-    <section class="panel reply-panel" aria-labelledby="reply-scatter-heading">
-      <div class="panel-head">
-        <h2 id="reply-scatter-heading">Reply scatter</h2>
-        <span class="muted metric-count" id="reply-count" role="status"></span>
-      </div>
-      <div class="controls">
-        <label>Models <select id="reply-model"></select></label>
-        <label>Vertical axis <select id="reply-axis">
-          <option value="probability">Pairwise win probability</option>
-          <option value="error">Signed prediction error</option>
-        </select></label>
-        <label>Minimum absolute error <select id="reply-error-min"></select></label>
-        <label>Error model <select id="reply-error-model"></select></label>
-      </div>
-      <div class="reply-key muted">
-        <span class="reply-correct">Correct</span><span class="reply-incorrect">Incorrect</span>
-        <span class="reply-threshold">50% pairwise win threshold</span>
-        <span id="reply-axis-note">Each point represents a reply within a matched pair.</span>
-      </div>
-      <div id="reply-scatter" class="reply-plots"></div>
-      <div id="reply-tip" class="tooltip reply-tooltip" role="tooltip" hidden></div>
-      <div class="case-control"><label for="reply-case">Selected reply occurrence</label><select id="reply-case"></select></div>
-    </section>
+    <div class="reply-row">
+      <section class="panel reply-panel" aria-labelledby="reply-scatter-heading">
+        <div class="panel-head">
+          <h2 id="reply-scatter-heading">Reply scatter</h2>
+          <span class="muted metric-count" id="reply-count" role="status"></span>
+        </div>
+        <div class="controls">
+          <label class="error-slider">
+            <span>Only pairs where a model missed by at least <output class="error-value" for="reply-error-min">0 pp</output></span>
+            <input type="range" id="reply-error-min" class="error-range" min="0" max="90" step="5" value="0">
+          </label>
+          <div class="pair-finder reply-finder">
+            <label>Find a reply <select id="reply-search"></select></label>
+            <button type="button" id="clear-reply">Clear selection</button>
+          </div>
+        </div>
+        <div class="reply-key muted">
+          <span class="reply-correct">Correct</span><span class="reply-incorrect">Incorrect</span>
+          <span class="reply-threshold">50% pairwise win threshold</span>
+          <span id="reply-axis-note">Each point represents a reply within a matched pair.</span>
+        </div>
+        <div id="reply-scatter" class="reply-plots"></div>
+        <div id="reply-tip" class="tooltip scatter-tooltip" role="tooltip" hidden></div>
+      </section>
+      <section class="panel decomposition" aria-labelledby="decomp-heading">
+        <div class="panel-head"><h2 id="decomp-heading">Why the predictions differ</h2></div>
+        <div id="prediction"></div>
+        <label class="contribution-filter">
+          <input type="checkbox" id="hide-near-zero" checked>
+          <span>Hide near-zero details <span class="muted" id="near-zero-threshold"></span></span>
+        </label>
+        <p class="muted" id="decomp-check"></p>
+        <div id="contributions"></div>
+        <p class="muted model-note">Contributions describe the fitted models’ log-odds for the actual winner. They do not estimate causal effects.</p>
+      </section>
+    </div>
 
     <section class="panel weight-panel" id="ensemble-weights" hidden aria-labelledby="weight-heading">
       <div class="panel-head"><h2 id="weight-heading">Ensemble model reliance</h2></div>
@@ -140,20 +165,20 @@
         <div class="panel-head"><h2 id="anatomy-heading" tabindex="-1">Argument anatomy</h2></div>
         <p id="case-context" class="muted"></p>
         <div class="controls inspector-controls">
-          <label>Highlight <select id="highlight">
-            <option value="components">Argument components</option>
-            <option value="feature">Selected feature evidence</option>
-            <option value="compare">Annotator comparison</option>
-            <option value="plain">Plain text</option>
+          <label class="show-control">Show <select id="highlight">
+            <option value="components">Claims and reasons</option>
+            <option value="feature">One feature</option>
+            <option value="plain">No highlighting</option>
           </select></label>
-          <label>Annotator <select id="annotator"></select></label>
-          <label>Extraction run <select id="run"></select></label>
-          <label class="feature-control">Argumentative feature <select id="feature"></select></label>
+          <label class="run-control">Gemini run <select id="run"></select></label>
+          <label class="feature-control">Feature <select id="feature"></select></label>
         </div>
+        <p class="muted run-note">Gemini annotated each reply three times. The models use the average score; the highlights and graphs show one run at a time.</p>
         <div id="anatomy-content">
-          <div id="run-availability" class="table-scroll"></div>
-          <div id="feature-provenance" class="table-scroll" hidden></div>
-          <p class="annotation-summary" id="annotation-summary" role="status"></p>
+          <div class="anatomy-status">
+            <p id="feature-provenance" class="feature-line" hidden></p>
+            <p class="annotation-summary" id="annotation-summary" role="status"></p>
+          </div>
           <div class="relationship-legend" aria-labelledby="relationship-heading">
             <h3 id="relationship-heading">Argument relationships</h3>
             <div id="relationship-filters" role="group" aria-label="Filter graphs by relationship type"></div>
@@ -170,18 +195,6 @@
             <div id="scores" class="score-tables"></div>
           </details>
         </div>
-      </section>
-      <section class="panel decomposition" aria-labelledby="decomp-heading">
-        <div class="panel-head"><h2 id="decomp-heading">Prediction deviation</h2></div>
-        <div id="prediction"></div>
-        <label class="contribution-filter">
-          <input type="checkbox" id="hide-near-zero">
-          <span>Hide near-zero details <span class="muted" id="near-zero-threshold"></span></span>
-        </label>
-        <p class="muted" id="decomp-check"></p>
-        <dl id="decomp-sources" class="decomp-sources" hidden></dl>
-        <div id="contributions"></div>
-        <p class="muted model-note">Contributions describe the fitted models’ log-odds for the actual winner. They do not estimate causal effects.</p>
       </section>
     </div>
   </div>

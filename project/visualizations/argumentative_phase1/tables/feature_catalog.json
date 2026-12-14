@@ -1,0 +1,177 @@
+[
+  {
+    "key": "reply_components",
+    "label": "Reply components",
+    "group": "Component total",
+    "share_of": null,
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "component_claim",
+    "label": "Claim",
+    "group": "Component",
+    "share_of": "reply_components",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "component_premise",
+    "label": "Premise",
+    "group": "Component",
+    "share_of": "reply_components",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "component_evidence",
+    "label": "Evidence",
+    "group": "Component",
+    "share_of": "reply_components",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "component_conclusion",
+    "label": "Conclusion",
+    "group": "Component",
+    "share_of": "reply_components",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "component_question",
+    "label": "Question",
+    "group": "Component",
+    "share_of": "reply_components",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "graph_edges",
+    "label": "All relationships",
+    "group": "Graph total",
+    "share_of": null,
+    "rate_by": "graph_opportunities"
+  },
+  {
+    "key": "graph_supports",
+    "label": "Supports",
+    "group": "Graph relationship",
+    "share_of": "graph_edges",
+    "rate_by": "graph_opportunities"
+  },
+  {
+    "key": "graph_attacks",
+    "label": "Attacks",
+    "group": "Graph relationship",
+    "share_of": "graph_edges",
+    "rate_by": "graph_opportunities"
+  },
+  {
+    "key": "graph_concedes",
+    "label": "Concedes",
+    "group": "Graph relationship",
+    "share_of": "graph_edges",
+    "rate_by": "graph_opportunities"
+  },
+  {
+    "key": "graph_qualifies",
+    "label": "Qualifies",
+    "group": "Graph relationship",
+    "share_of": "graph_edges",
+    "rate_by": "graph_opportunities"
+  },
+  {
+    "key": "graph_references",
+    "label": "References",
+    "group": "Graph relationship",
+    "share_of": "graph_edges",
+    "rate_by": "graph_opportunities"
+  },
+  {
+    "key": "reply_edges",
+    "label": "Reply relationships",
+    "group": "Reply total",
+    "share_of": null,
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "reply_supports",
+    "label": "Supports",
+    "group": "Reply relationship",
+    "share_of": "reply_edges",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "reply_attacks",
+    "label": "Attacks",
+    "group": "Reply relationship",
+    "share_of": "reply_edges",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "reply_concedes",
+    "label": "Concedes",
+    "group": "Reply relationship",
+    "share_of": "reply_edges",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "reply_qualifies",
+    "label": "Qualifies",
+    "group": "Reply relationship",
+    "share_of": "reply_edges",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "reply_references",
+    "label": "References",
+    "group": "Reply relationship",
+    "share_of": "reply_edges",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "reply_to_op",
+    "label": "Reply to OP",
+    "group": "Direction",
+    "share_of": "graph_edges",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "reply_to_reply",
+    "label": "Reply to reply",
+    "group": "Direction",
+    "share_of": "graph_edges",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "op_to_op",
+    "label": "OP to OP",
+    "group": "Direction",
+    "share_of": "graph_edges",
+    "rate_by": "op_opportunities"
+  },
+  {
+    "key": "graph_explicit",
+    "label": "Explicit",
+    "group": "Graph grounding",
+    "share_of": "graph_edges",
+    "rate_by": "graph_opportunities"
+  },
+  {
+    "key": "graph_inferred",
+    "label": "Inferred",
+    "group": "Graph grounding",
+    "share_of": "graph_edges",
+    "rate_by": "graph_opportunities"
+  },
+  {
+    "key": "reply_explicit",
+    "label": "Reply explicit",
+    "group": "Reply grounding",
+    "share_of": "reply_edges",
+    "rate_by": "reply_word_count"
+  },
+  {
+    "key": "reply_inferred",
+    "label": "Reply inferred",
+    "group": "Reply grounding",
+    "share_of": "reply_edges",
+    "rate_by": "reply_word_count"
+  }
+]

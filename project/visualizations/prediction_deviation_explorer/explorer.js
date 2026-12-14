@@ -16,8 +16,9 @@ const presets = [
   ["H2", "Latent", "Linguistic vs. latent"],
   ["H3", "Latent", "Argumentative vs. latent"],
 ];
-const regimes = { short_short: "Short–Short", mixed: "Mixed", long_long: "Long–Long" };
-const annotators = { gemini: "Gemini", gpt: "GPT" };
+const regimes = { short_short: "Both under 100 words", long_long: "Both 100 words or more", mixed: "One under 100 words, one 100 or more" };
+// GPT annotations are in the data but are not used by the models, so the page shows Gemini only.
+const annotators = { gemini: "Gemini" };
 const availabilityFilters = { full: "Fully successful", shared: "Shared successful run", partial: "Partially available" };
 const relationshipColors = {
   supports: "#16a34a",
@@ -47,6 +48,9 @@ const readable = {
   op_relevance: "OP relevance", op_claim_reference: "OP claim reference",
 };
 const $ = id => document.getElementById(id);
+const pageConfig = JSON.parse(document.getElementById("explorer-config")?.textContent || "{}");
+const displayNames = pageConfig.modelNames ?? {};
+const shortName = id => displayNames[id] ?? id;
 const percent = d3.format(".2%");
 const precisePercent = d3.format(".4%");
 const signed = d3.format("+.4f");
@@ -57,6 +61,9 @@ const contributionControls = {
   log1p_reply_delay_minutes: { label: "Reply Timing", base: "Log reply delay (log1p minutes)", spline: "Timing spline basis" },
 };
 const pp = value => `${d3.format("+.2f")(100 * value)} pp`;
+const tipPercent = d3.format(".1%");
+const shortScore = value => value == null ? "–" : d3.format(".2~f")(value);
+const tipPoints = value => `${d3.format("+.1f")(100 * value)} pp`;
 const score = value => value == null ? "Missing" : d3.format(".5~g")(value);
 const logit = p => Math.log(p) - Math.log1p(-p);
 const overlaps = (left, right) => left[0] < right[1] && right[0] < left[1];
@@ -158,6 +165,261 @@ function activate(selection, action) {
   });
 }
 
+const svgNS = "http://www.w3.org/2000/svg";
+const enhancedControls = [];
+const syncControls = () => enhancedControls.forEach(control => control.sync());
+
+function modelIcon(id) {
+  if (!document.getElementById(`icon-${id}`)) return null;
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("class", "model-icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(svgNS, "use");
+  use.setAttribute("href", `#icon-${id}`);
+  svg.append(use);
+  return svg;
+}
+
+function withIcon(parent, id, text) {
+  const icon = modelIcon(id);
+  if (icon) parent.append(icon);
+  element(parent, "span", "", text);
+  return parent;
+}
+
+// Replaces a native select with a menu that can show model icons. The select stays the source of truth.
+function iconSelect(select) {
+  const wrap = document.createElement("div");
+  wrap.className = "icon-select";
+  select.after(wrap);
+  select.hidden = true;
+  const button = element(wrap, "button", "icon-select-button");
+  button.type = "button";
+  button.setAttribute("aria-haspopup", "listbox");
+  button.setAttribute("aria-expanded", "false");
+  const list = element(wrap, "ul", "icon-select-list");
+  list.setAttribute("role", "listbox");
+  list.hidden = true;
+  const label = select.closest("label")?.firstChild?.textContent.trim() ?? "";
+  const items = () => [...list.children].filter(item => item.getAttribute("aria-disabled") !== "true");
+
+  function close(focusButton) {
+    list.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    if (focusButton) button.focus();
+  }
+  function open() {
+    list.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    (list.querySelector('[aria-selected="true"]') ?? items()[0])?.focus();
+  }
+  function choose(value) {
+    close(true);
+    if (value === select.value) return;
+    select.value = value;
+    select.dispatchEvent(new Event("change"));
+  }
+  button.onclick = () => list.hidden ? open() : close(false);
+  button.onkeydown = event => {
+    if (["ArrowDown", "ArrowUp"].includes(event.key)) {
+      event.preventDefault();
+      open();
+    }
+  };
+  list.onkeydown = event => {
+    const choices = items();
+    const index = choices.indexOf(document.activeElement);
+    if (event.key === "Escape") close(true);
+    else if (event.key === "Tab") close(false);
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      choices[(index + (event.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length]?.focus();
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (index >= 0) choose(choices[index].dataset.value);
+    }
+  };
+  document.addEventListener("click", event => {
+    if (!wrap.contains(event.target)) close(false);
+  });
+
+  const control = {
+    sync() {
+      const current = select.selectedOptions[0];
+      button.replaceChildren();
+      withIcon(button, select.value, current?.textContent ?? "");
+      button.setAttribute("aria-label", `${label}: ${current?.textContent ?? ""}`);
+      const chevron = document.createElementNS(svgNS, "svg");
+      chevron.setAttribute("class", "chevron");
+      chevron.setAttribute("viewBox", "0 0 24 24");
+      chevron.setAttribute("aria-hidden", "true");
+      chevron.innerHTML = '<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+      button.append(chevron);
+      list.replaceChildren(...[...select.options].map(option => {
+        const item = withIcon(document.createElement("li"), option.value, option.textContent);
+        item.setAttribute("role", "option");
+        item.tabIndex = -1;
+        item.dataset.value = option.value;
+        item.setAttribute("aria-selected", String(option.value === select.value));
+        item.setAttribute("aria-disabled", String(option.disabled));
+        if (!option.disabled) item.onclick = () => choose(option.value);
+        return item;
+      }));
+    },
+  };
+  enhancedControls.push(control);
+  return control;
+}
+
+// Replaces a long native select with a search box. The select stays the source of truth.
+function searchSelect(select, placeholder, { limit = 40, noMatch = "No matches", clearable = true } = {}) {
+  const wrap = document.createElement("div");
+  wrap.className = "search-select";
+  select.after(wrap);
+  select.hidden = true;
+  const listId = `${select.id}-results`;
+  const input = element(wrap, "input", "search-input");
+  input.type = "search";
+  input.placeholder = placeholder;
+  input.autocomplete = "off";
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-controls", listId);
+  input.setAttribute("aria-expanded", "false");
+  input.setAttribute("aria-label", select.closest("label")?.firstChild?.textContent.trim() ?? placeholder);
+  const clear = element(wrap, "button", "search-clear", "×");
+  clear.type = "button";
+  clear.setAttribute("aria-label", "Clear the search and show all");
+  const list = element(wrap, "ul", "search-results");
+  list.id = listId;
+  list.setAttribute("role", "listbox");
+  list.hidden = true;
+  let choices = [];
+  let shown = [];
+  let active = -1;
+
+  const currentLabel = () => select.value ? select.selectedOptions[0]?.textContent ?? "" : "";
+  function highlight(index) {
+    active = index;
+    [...list.querySelectorAll('[role="option"]')].forEach((item, i) => item.setAttribute("aria-selected", String(i === index)));
+    const item = list.querySelectorAll('[role="option"]')[index];
+    if (item) {
+      input.setAttribute("aria-activedescendant", item.id);
+      item.scrollIntoView({ block: "nearest" });
+    } else input.removeAttribute("aria-activedescendant");
+  }
+  function render() {
+    const query = input.value.trim().toLowerCase();
+    const matches = query && input.value !== currentLabel() ? choices.filter(choice => choice.label.toLowerCase().includes(query)) : choices;
+    shown = matches.slice(0, limit);
+    list.replaceChildren(...shown.map((choice, i) => {
+      const item = document.createElement("li");
+      item.id = `${listId}-${i}`;
+      item.setAttribute("role", "option");
+      item.textContent = choice.label;
+      item.onmousedown = event => event.preventDefault();
+      item.onclick = () => choose(choice.value);
+      return item;
+    }));
+    if (!matches.length) element(list, "li", "search-note", noMatch);
+    else if (matches.length > limit) {
+      element(list, "li", "search-note", `Showing ${limit} of ${matches.length.toLocaleString()}. Type to narrow the list.`);
+    }
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    highlight(-1);
+  }
+  function close() {
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+  function choose(value) {
+    close();
+    if (value !== select.value) {
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+    }
+    control.sync();
+    input.value = currentLabel();
+  }
+  input.onfocus = () => { input.select(); render(); };
+  input.oninput = render;
+  input.onblur = () => { close(); input.value = currentLabel(); };
+  input.onkeydown = event => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (list.hidden) render();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      highlight(shown.length ? (active + step + shown.length) % shown.length : -1);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (active >= 0) choose(shown[active].value);
+      else if (shown.length === 1) choose(shown[0].value);
+    } else if (event.key === "Escape") {
+      close();
+      input.value = currentLabel();
+    }
+  };
+  clear.onclick = () => choose("");
+  const control = {
+    sync() {
+      choices = [...select.options].filter(option => option.value).map(option => ({ value: option.value, label: option.textContent }));
+      if (document.activeElement !== input) input.value = currentLabel();
+      clear.hidden = !clearable || !select.value;
+    },
+  };
+  enhancedControls.push(control);
+  return control;
+}
+
+// Replaces a short native select with a sliding segmented control.
+function segmentedSelect(select) {
+  const wrap = document.createElement("div");
+  wrap.className = "segmented";
+  wrap.setAttribute("role", "radiogroup");
+  select.after(wrap);
+  select.hidden = true;
+  const thumb = element(wrap, "span", "segmented-thumb");
+  let buttons = [];
+  // Options can be replaced later (the run switch), so buttons are rebuilt to match them.
+  function build() {
+    buttons.forEach(button => button.remove());
+    buttons = [...select.options].map(option => {
+      const button = element(wrap, "button", "", option.textContent);
+      button.type = "button";
+      button.setAttribute("role", "radio");
+      button.onclick = () => {
+        if (option.value === select.value) return;
+        select.value = option.value;
+        control.sync();
+        select.dispatchEvent(new Event("change"));
+      };
+      return button;
+    });
+    wrap.style.setProperty("--segments", Math.max(1, buttons.length));
+  }
+  build();
+  const control = {
+    sync() {
+      if (buttons.length !== select.options.length) build();
+      const index = Math.max(0, select.selectedIndex);
+      thumb.style.transform = `translateX(${index * 100}%)`;
+      thumb.hidden = select.selectedIndex < 0;
+      buttons.forEach((button, i) => {
+        const option = select.options[i];
+        button.textContent = option.textContent;
+        button.title = option.title;
+        button.className = option.className;
+        button.setAttribute("aria-checked", String(i === index && select.selectedIndex >= 0));
+        button.disabled = select.disabled || option.disabled;
+      });
+    },
+  };
+  enhancedControls.push(control);
+  return control;
+}
+
 async function readData(id) {
   const payload = $(id);
   const bytes = Uint8Array.from(atob(payload.textContent), value => value.charCodeAt(0));
@@ -173,23 +435,27 @@ function start(data) {
   const availableModels = models.filter(model => model.coverage > 0).map(model => model.id);
   const commonPairs = pairs.filter(pair => availableModels.every(model => pair.predictions[model]));
   const isTraining = data.dataset === "train";
-  const datasetLabel = isTraining ? "Training nested outer CV" : "Frozen held-out predictions";
-  const comparisonPresets = isTraining ? [
+  const datasetLabel = isTraining ? "Training pairs" : "Test pairs";
+  const comparisonPresets = data.comparisonPresets ?? (isTraining ? [
     ["H2", "H3", "Linguistic vs. argumentative"], ["H2", "H10", "Linguistic vs. combined"],
     ["H2", "E1", "Linguistic vs. static weighting"], ["E1", "E3", "Static vs. length-adaptive weighting"],
     ["E3", "E4", "Length vs. length and confidence"], ["E4", "E5", "With vs. without annotation reliability"],
     ["H10", "E5", "Feature fusion vs. full adaptive weighting"],
     ["H2", "E6", "Linguistic vs. raw confidence selection"], ["E6", "E7", "Raw vs. calibrated confidence"],
     ["E6", "E8", "Raw vs. learned confidence multipliers"],
-  ] : presets;
+  ] : presets);
   const ensembleModels = isTraining ? availableModels.filter(id => pairs.some(pair => pair.predictions[id]?.weights)) : [];
-  const [defaultReference, defaultComparison] = data.defaultModels ?? ["H2", "H10"];
+  const [defaultReference, defaultComparison] = pageConfig.defaultModels ?? data.defaultModels ?? ["H2", "H10"];
+  // The team page can name its own opening example for the test pairs (by pair number).
+  const configured = !isTraining && pageConfig.demo
+    ? pairs.find(pair => pair.id.split("#").at(-1) === String(pageConfig.demo.pair)) : null;
+  const demo = configured ? { pair: configured.id, feature: pageConfig.demo.feature ?? data.demo.feature } : data.demo;
   const state = {
     reference: defaultReference, comparison: defaultComparison, cohort: "overlap",
-    category: data.demo.feature ? "comparison-only" : "", pair: data.demo.pair, feature: data.demo.feature, annotator: "gemini",
-    run: null, length: "", availability: "", discussion: "", axis: "probability", hideNearZero: false,
-    mode: data.demo.feature ? "feature" : "components", selection: null, relationship: "",
-    replySide: "", replyModel: "compare", replyAxis: "probability", minimumError: 0, errorModel: "either",
+    category: "", pair: demo.pair, feature: demo.feature, annotator: "gemini",
+    run: null, length: "", availability: "", discussion: "", axis: "probability", hideNearZero: true,
+    mode: demo.feature ? "feature" : "components", selection: null, relationship: "",
+    replySide: "", minimumError: 0,
     weightModel: ensembleModels.includes("E3") ? "E3" : ensembleModels[0],
     decisiveConfidenceOnly: true,
   };
@@ -201,7 +467,7 @@ function start(data) {
   const selectedModels = () => [state.reference, state.comparison];
   const reference = pair => pair.predictions[state.reference];
   const comparison = pair => pair.predictions[state.comparison];
-  const modelName = id => `${id} · ${registry.get(id).label}`;
+  const modelName = id => displayNames[id] ?? `${id} · ${registry.get(id).label}`;
   const delta = pair => comparison(pair).win - reference(pair).win;
   const categoryFor = pair => {
     const a = reference(pair).credit;
@@ -209,6 +475,8 @@ function start(data) {
     if (a === 0.5 || b === 0.5) return "tie";
     return a ? (b ? "both-correct" : "reference-only") : (b ? "comparison-only" : "both-incorrect");
   };
+  const categoryLabel = category => category === "comparison-only" ? `Only ${shortName(state.comparison)} correct`
+    : category === "reference-only" ? `Only ${shortName(state.reference)} correct` : transitions[category].label;
   const title = discussion => posts[discussion].split("\n", 1)[0];
   const reply = (pair, side) => replies[pair.discussion][pair[side]];
   const runSlots = new Map(pairs.map(pair => [pair.id, Object.fromEntries(Object.keys(annotators).map(annotator => [
@@ -244,16 +512,16 @@ function start(data) {
   let counts = new Map();
   let maxChange = 0.1;
   let visible = [];
+  let pairSearchSource = null;
   let visibleReplies = [];
   let scatterHover = null;
   let display;
   const expandedContributions = new Set();
 
-  $("cohort").textContent = `Gemini-complete ${isTraining ? "training" : "held-out"} cohort · ${pairs.length.toLocaleString()} pairs · ${Object.keys(posts).length.toLocaleString()} discussions`;
+  $("cohort").textContent = `${isTraining ? "Training" : "Test"} set · ${pairs.length.toLocaleString()} pairs · ${Object.keys(posts).length.toLocaleString()} discussions`;
   $("evaluation-cohort").value = state.cohort;
   $("axis").value = state.axis;
-  $("reply-axis").value = state.replyAxis;
-  $("hide-near-zero").checked = false;
+  $("hide-near-zero").checked = state.hideNearZero;
   $("ensemble-weights").hidden = !ensembleModels.length;
   $("confidence-comparison").hidden = !ensembleModels.length;
   $("confidence-disagreements").checked = true;
@@ -267,7 +535,7 @@ function start(data) {
   for (const button of document.querySelectorAll("#matrix button, #tie-filter")) {
     const category = button.dataset.category;
     button.style.setProperty("--transition", transitions[category].color);
-    button.onclick = () => setFilter("category", category);
+    button.onclick = () => setFilter("category", state.category === category ? "" : category);
   }
   $("all-transitions").onclick = () => setFilter("category", "");
   $("reference-model").onchange = event => changeModels(event.target.value, state.comparison);
@@ -280,14 +548,12 @@ function start(data) {
     state.cohort = event.target.value;
     refreshComparison();
   };
-  options($("length"), [["", "All lengths"], ...Object.entries(regimes)], state.length);
+  const regimeCounts = d3.rollup(pairs, cases => cases.length, pair => pair.regime);
+  options($("length"), [["", "All lengths"], ...Object.entries(regimes)
+    .map(([regime, label]) => [regime, `${label} (${(regimeCounts.get(regime) ?? 0).toLocaleString()})`])], state.length);
   options($("availability"), [["", "All statuses"], ...Object.entries(annotators).flatMap(([annotator, label]) =>
     Object.entries(availabilityFilters).map(([filter, description]) => [`${annotator}:${filter}`, `${label} · ${description}`]))], state.availability);
-  options($("discussion"), [["", "All discussions"], ...Object.keys(posts)
-    .sort((a, b) => title(a).localeCompare(title(b))).map(id => [id, `${title(id)} · ${id}`])], state.discussion);
-  options($("annotator"), Object.entries(annotators), state.annotator);
-  options($("reply-error-min"), [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
-    .map(value => [value, value ? `${Math.round(100 * value)} pp` : "Any error"]), state.minimumError);
+  setErrorSlider(state.minimumError);
   options($("feature"), [["", "Choose a feature"], ...[...featureGroups.all].sort()
     .map(feature => [feature, featureLabel(feature)])], state.feature);
   $("relationship-filters").replaceChildren();
@@ -301,6 +567,8 @@ function start(data) {
       renderRelationshipFilter();
       display.pointerEdge = null;
       display.focusedEdge = null;
+      display.pointerNode = null;
+      display.focusedNode = null;
       previewEdge();
     });
   relationshipButtons.filter(Boolean).append("svg").attr("class", "relationship-arrow")
@@ -310,17 +578,21 @@ function start(data) {
 
   $("length").onchange = event => setFilter("length", event.target.value);
   $("availability").onchange = event => setFilter("availability", event.target.value);
-  $("discussion").onchange = event => setFilter("discussion", event.target.value);
   $("axis").onchange = event => { state.axis = event.target.value; renderScatter(); };
-  $("case").onchange = event => selectPair(event.target.value);
-  $("reply-model").onchange = event => { state.replyModel = event.target.value; renderReplyScatter(); };
-  $("reply-axis").onchange = event => { state.replyAxis = event.target.value; renderReplyScatter(); };
-  $("reply-error-min").onchange = event => setFilter("minimumError", Number(event.target.value));
-  $("reply-error-model").onchange = event => setFilter("errorModel", event.target.value);
-  $("reply-case").onchange = event => {
-    const selected = visibleReplies.find(observation => observation.occurrenceId === event.target.value);
-    if (selected) selectPair(selected.pairId, selected.side);
-  };
+  $("pair-search").onchange = event => findPair(event.target.value);
+  $("clear-pair").onclick = () => selectPair("");
+  $("scatter").closest("section").addEventListener("click", event => {
+    if (!state.pair || event.target.closest("button, input, select, label, a, .search-select, .case-dot")) return;
+    selectPair("");
+  });
+  // Both sliders set one filter. Redrawing takes up to a second, so the labels follow the drag
+  // and the filter applies on release.
+  for (const slider of document.querySelectorAll(".error-range")) {
+    slider.oninput = event => setErrorSlider(Number(event.target.value) / 100);
+    slider.onchange = event => setFilter("minimumError", Number(event.target.value) / 100);
+  }
+  $("reply-search").onchange = event => findReply(event.target.value);
+  $("clear-reply").onclick = () => selectPair("");
   $("near-zero-threshold").textContent = `(|Δ| < ${nearZeroThreshold.toFixed(4)} log-odds)`;
   $("hide-near-zero").onchange = event => {
     state.hideNearZero = event.target.checked;
@@ -329,12 +601,6 @@ function start(data) {
   $("feature").onchange = event => selectFeature(event.target.value, false);
   $("highlight").onchange = event => {
     state.mode = event.target.value;
-    state.selection = null;
-    renderAnatomy();
-  };
-  $("annotator").onchange = event => {
-    state.annotator = event.target.value;
-    state.run = null;
     state.selection = null;
     renderAnatomy();
   };
@@ -353,7 +619,10 @@ function start(data) {
 
   function refreshComparison() {
     const selected = selectedModels();
-    $("comparison-subtitle").textContent = `${datasetLabel} · ${state.reference} vs. ${state.comparison}`;
+    // The team page fixes this line to its credits.
+    if (!$("comparison-subtitle").hasAttribute("data-fixed")) {
+      $("comparison-subtitle").textContent = `${datasetLabel} · ${shortName(state.reference)} vs. ${shortName(state.comparison)}`;
+    }
     for (const [id, current, opposite] of [
       ["reference-model", state.reference, state.comparison], ["comparison-model", state.comparison, state.reference],
     ]) {
@@ -364,15 +633,11 @@ function start(data) {
     const preset = $("model-preset");
     const presetId = selected.join("/");
     options(preset, [["", "Custom comparison"], ...comparisonPresets.map(([a, b, label]) => [
-      `${a}/${b}`, `${label}${availableModels.includes(a) && availableModels.includes(b) ? "" : " · unavailable"}`,
+      `${a}/${b}`, `${displayNames[a] && displayNames[b] ? `${shortName(a)} vs. ${shortName(b)}` : label}${availableModels.includes(a) && availableModels.includes(b) ? "" : " · unavailable"}`,
     ])], comparisonPresets.some(([a, b]) => `${a}/${b}` === presetId) ? presetId : "");
     for (const option of [...preset.options].slice(1)) {
       option.disabled = !option.value.split("/").every(model => availableModels.includes(model));
     }
-    options($("reply-model"), [["compare", `${selected.join(" and ")} side by side`],
-      ["reference", modelName(state.reference)], ["comparison", modelName(state.comparison)]], state.replyModel);
-    options($("reply-error-model"), [["either", "Either model"], ["reference", state.reference],
-      ["comparison", state.comparison]], state.errorModel);
 
     const overlap = pairs.filter(pair => reference(pair) && comparison(pair));
     comparable = state.cohort === "common" ? commonPairs : overlap;
@@ -383,33 +648,32 @@ function start(data) {
       if (state.category && categoryFor(chosen) !== state.category) state.category = "";
       if (pairAbsoluteError(chosen) < state.minimumError) {
         state.minimumError = 0;
-        $("reply-error-min").value = "0";
+        setErrorSlider(0);
       }
     }
     if (state.category && !counts.get(state.category)) state.category = "";
 
     const missing = pairs.length - overlap.length;
-    const fixedExcluded = overlap.length - comparable.length;
-    const fixedScope = state.cohort === "common" ? ` · common to ${availableModels.length} available models` : "";
-    const outside = data.evaluationTotal - pairs.length;
-    $("cohort-detail").textContent = `${comparable.length} comparable of ${pairs.length} Gemini-complete ${isTraining ? "training" : "held-out"} pairs · ` +
-      `${missing} excluded for missing selected-model predictions${fixedExcluded ? ` · ${fixedExcluded} additional common-cohort exclusions` : ""}` +
-      `${fixedScope}${outside ? ` · ${outside} held-out pairs outside this policy` : ""}`;
+    $("cohort-detail").textContent = `${comparable.length.toLocaleString()} ${isTraining ? "training" : "test"} pairs` +
+      (missing ? ` · ${missing.toLocaleString()} left out because a selected model has no prediction` : "");
     if (ensembleModels.includes(state.comparison)) state.weightModel = state.comparison;
     else if (ensembleModels.includes(state.reference)) state.weightModel = state.reference;
     $("weight-model").value = state.weightModel ?? "";
-    $("matrix").setAttribute("aria-label", `${state.reference} versus ${state.comparison} prediction correctness`);
-    for (const [role, id] of [["reference", state.reference], ["comparison", state.comparison]]) {
-      $(`${role}-correct`).textContent = `${id} correct`;
-      $(`${role}-incorrect`).textContent = `${id} incorrect`;
+    $("matrix").setAttribute("aria-label", `${shortName(state.reference)} versus ${shortName(state.comparison)} prediction correctness`);
+    for (const [id, model] of [["matrix-reference", state.reference], ["matrix-comparison", state.comparison]]) {
+      $(id).replaceChildren();
+      withIcon($(id), model, shortName(model));
     }
     for (const button of $("matrix").querySelectorAll("button")) {
-      button.querySelector("span").textContent = counts.get(button.dataset.category) ?? 0;
-      button.disabled = !counts.get(button.dataset.category);
+      const category = button.dataset.category;
+      button.querySelector(".quadrant-count").textContent = counts.get(category) ?? 0;
+      button.querySelector(".quadrant-label").textContent = categoryLabel(category);
+      button.disabled = !counts.get(category);
     }
     const ties = counts.get("tie") ?? 0;
     $("tie-filter").hidden = !ties;
     $("tie-filter").textContent = `Tie involved · ${ties}`;
+    syncControls();
     renderComparisonSummary(ties);
     updateCases();
   }
@@ -429,42 +693,50 @@ function start(data) {
     summary.replaceChildren();
     const percentage = value => value == null ? "—" : percent(value);
     const tieNote = `${ties} tie-involved pairs excluded from decision agreement. Ties earn half credit in accuracy.`;
-    for (const [label, value, hint] of [
-      [`${state.reference} only correct`, counts.get("reference-only") ?? 0],
-      [`${state.comparison} only correct`, counts.get("comparison-only") ?? 0],
-      ["Both incorrect", counts.get("both-incorrect") ?? 0],
-      ["Agreement", percentage(decisive ? agreement / decisive : undefined), tieNote],
-      ["Disagreement", percentage(decisive ? (decisive - agreement) / decisive : undefined), tieNote],
-      [`${state.reference} accuracy`, percentage(firstAccuracy), tieNote],
-      [`${state.comparison} accuracy`, percentage(secondAccuracy), tieNote],
-      ["Accuracy difference", comparable.length ? pp(secondAccuracy - firstAccuracy) : "—"],
-      ["Mean probability change", comparable.length ? pp(d3.mean(deviations)) : "—"],
-      ["Prediction correlation", correlation == null ? "—" : correlation.toFixed(3), "Pearson correlation of actual-winner pairwise win probabilities."],
+    const [first, second] = [state.reference, state.comparison];
+    for (const [heading, metrics] of [
+      ["Accuracy", [
+        [shortName(first), percentage(firstAccuracy), tieNote, first, { share: firstAccuracy, chance: true }],
+        [shortName(second), percentage(secondAccuracy), tieNote, second, { share: secondAccuracy, chance: true }],
+        ["Difference", comparable.length ? pp(secondAccuracy - firstAccuracy) : "—", "", "", {}],
+      ]],
+      ["Agreement", [
+        ["Same prediction", percentage(decisive ? agreement / decisive : undefined), tieNote, "",
+          { share: decisive ? agreement / decisive : null }],
+        ["Different prediction", percentage(decisive ? (decisive - agreement) / decisive : undefined), tieNote, "",
+          { share: decisive ? (decisive - agreement) / decisive : null }],
+      ]],
+      ["Probabilities", [
+        ["Mean change", comparable.length ? pp(d3.mean(deviations)) : "—",
+          `Average change in the probability given to the reply that won, ${shortName(second)} minus ${shortName(first)}.`],
+        ["Correlation", correlation == null ? "—" : correlation.toFixed(3),
+          "Pearson correlation of the two models’ probabilities for the reply that won."],
+      ]],
     ]) {
-      const item = element(summary, "div");
-      if (hint) item.title = hint;
-      element(item, "dt", "", label);
-      element(item, "dd", "", value);
+      const group = element(summary, "section", "metric-group");
+      element(group, "h3", "", heading);
+      const withBars = metrics.some(metric => metric.length > 4);
+      const list = element(group, "dl", withBars ? "accuracy-list" : "");
+      for (const [label, value, hint, model, { share, chance } = {}] of metrics) {
+        const item = element(list, "div", "metric");
+        const term = element(item, "dt");
+        if (model) withIcon(term, model, label);
+        else term.textContent = label;
+        if (withBars) {
+          const track = element(item, "dd", share == null ? "accuracy-bar empty" : "accuracy-bar");
+          track.setAttribute("aria-hidden", "true");
+          if (share != null) {
+            element(track, "span", "accuracy-fill").style.width = `${100 * share}%`;
+          }
+          if (share != null && chance) {
+            track.title = "The mark shows 50%, the accuracy of random guessing.";
+            element(track, "span", "chance-mark");
+          }
+        }
+        const amount = element(item, "dd", "", value);
+        if (hint) term.title = amount.title = hint;
+      }
     }
-    const chart = $("deviation-histogram");
-    chart.replaceChildren();
-    if (!deviations.length) {
-      element(chart, "p", "empty", "No comparable predictions");
-      return;
-    }
-    const x = d3.scaleLinear([-maxChange, maxChange], [32, 310]);
-    const bins = d3.bin().domain(x.domain()).thresholds(x.ticks(16))(deviations);
-    const y = d3.scaleLinear([0, d3.max(bins, bin => bin.length)], [58, 5]);
-    const svg = d3.select(chart).append("svg").attr("viewBox", "0 0 323 82").attr("role", "img")
-      .attr("aria-label", `Distribution of ${state.comparison} minus ${state.reference} actual-winner pairwise win probabilities`);
-    svg.selectAll("rect").data(bins).join("rect").attr("x", bin => x(bin.x0) + 0.5)
-      .attr("y", bin => y(bin.length)).attr("width", bin => Math.max(0, x(bin.x1) - x(bin.x0) - 1))
-      .attr("height", bin => y(0) - y(bin.length)).attr("fill", bin => bin.x0 < 0 ? "#ad4c3d" : "#127365")
-      .append("title").text(bin => `${pp(bin.x0)} to ${pp(bin.x1)} · ${bin.length} pairs`);
-    svg.append("line").attr("class", "reference-line").attr("x1", x(0)).attr("x2", x(0)).attr("y1", 4).attr("y2", 58);
-    svg.append("g").attr("transform", "translate(32,0)").call(d3.axisLeft(y).ticks(2).tickSizeOuter(0));
-    svg.append("g").attr("transform", "translate(0,58)").call(d3.axisBottom(x).tickValues([-maxChange, 0, maxChange])
-      .tickFormat(value => value ? pp(value) : "0"));
   }
 
   function renderWeights() {
@@ -617,6 +889,34 @@ function start(data) {
     dots.filter(function (row) { return selected(row) && this !== document.activeElement; }).raise();
   }
 
+  // Selecting a pair from the search clears the scatter filters if they hide it.
+  function findPair(id) {
+    if (!id) return selectPair("");
+    if (!visible.some(pair => pair.id === id)) {
+      Object.assign(state, { category: "", length: "", discussion: "" });
+      $("length").value = "";
+      state.pair = id;
+      state.pairCleared = false;
+      updateCases();
+    }
+    selectPair(id);
+  }
+
+  // Same as findPair, for one reply; also clears the minimum-error filter if it hides the reply.
+  function findReply(occurrenceId) {
+    if (!occurrenceId) return selectPair("");
+    const [pairId, side] = [occurrenceId.slice(0, occurrenceId.lastIndexOf("/")), occurrenceId.slice(occurrenceId.lastIndexOf("/") + 1)];
+    if (!visible.some(pair => pair.id === pairId)) {
+      Object.assign(state, { category: "", length: "", discussion: "", minimumError: 0 });
+      $("length").value = "";
+      setErrorSlider(0);
+      state.pair = pairId;
+      state.pairCleared = false;
+      updateCases();
+    }
+    selectPair(pairId, side);
+  }
+
   function setFilter(field, value) {
     state[field] = value;
     updateCases();
@@ -630,10 +930,14 @@ function start(data) {
     return slots.some(slot => successfulReplies(slot) > 0) && slots.some(slot => successfulReplies(slot) < 2);
   }
 
+  function setErrorSlider(value) {
+    for (const slider of document.querySelectorAll(".error-range")) slider.value = String(Math.round(100 * value));
+    for (const label of document.querySelectorAll(".error-value")) label.textContent = `${Math.round(100 * value)} pp`;
+  }
+
   function pairAbsoluteError(pair) {
     // For complementary win probabilities and outcomes, both replies have the same absolute error.
-    if (state.errorModel === "reference") return 1 - reference(pair).win;
-    if (state.errorModel === "comparison") return 1 - comparison(pair).win;
+    // The larger of the two models' misses, so a pair stays if either model missed by the threshold.
     return 1 - Math.min(reference(pair).win, comparison(pair).win);
   }
 
@@ -650,23 +954,29 @@ function start(data) {
       .sort(casesByNumber);
     visibleReplies = visible.flatMap(pair => observationsByPair.get(pair.id));
     scatterHover = null;
-    if (!visible.some(pair => pair.id === state.pair)) {
-      state.pair = visible.find(pair => pair.id === data.demo.pair)?.id ?? visible[0]?.id ?? "";
+    if (!state.pairCleared && !visible.some(pair => pair.id === state.pair)) {
+      state.pair = visible.find(pair => pair.id === demo.pair)?.id ?? visible[0]?.id ?? "";
       state.replySide = "";
       state.run = null;
       state.selection = null;
     }
     $("visible-count").textContent = `${visible.length} of ${comparable.length} comparable pairs`;
-    options($("case"), visible.length
-      ? visible.map(pair => [pair.id, `#${pairNumber(pair)} · ${title(pair.discussion)}`])
-      : [["", "No matching pairs"]], state.pair);
-    $("case").disabled = !visible.length;
+    if (state.pairCleared) state.pair = "";
+    if (pairSearchSource !== comparable) {
+      pairSearchSource = comparable;
+      const ordered = [...comparable].sort(casesByNumber);
+      options($("pair-search"), [["", "No pair selected"], ...ordered
+        .map(pair => [pair.id, `#${pairNumber(pair)} · ${title(pair.discussion)}`])], state.pair);
+      options($("reply-search"), [["", "No reply selected"], ...ordered.flatMap(pair => observationsByPair.get(pair.id))
+        .map(row => [row.occurrenceId, `#${pairNumber(pairIndex.get(row.pairId))} · Reply ${row.side.toUpperCase()} · ${row.postTitle}`])], selectedOccurrence());
+    }
+    $("pair-search").value = state.pair;
+    $("reply-search").value = selectedOccurrence();
+    $("clear-pair").disabled = !state.pair;
+    $("clear-reply").disabled = !state.pair;
+    syncControls();
     const unique = new Set(visibleReplies.map(row => row.replyKey)).size;
     $("reply-count").textContent = `${visibleReplies.length} of ${pairs.length * 2} reply occurrences · ${unique} of ${occurrencesByReply.size} unique replies`;
-    options($("reply-case"), [["", visibleReplies.length ? "Choose a reply occurrence" : "No matching replies"], ...visibleReplies.map(row => [
-      row.occurrenceId, `Pair #${pairNumber(pairIndex.get(row.pairId))} · Reply ${row.side.toUpperCase()} · ${row.replyId} · ${row.postTitle}`,
-    ])], selectedOccurrence());
-    $("reply-case").disabled = !visibleReplies.length;
     renderScatter();
     renderReplyScatter();
     renderAnatomy();
@@ -682,11 +992,15 @@ function start(data) {
   function selectPair(id, side = "") {
     if (id !== state.pair) state.run = null;
     state.pair = id;
+    state.pairCleared = !id;
+    $("clear-pair").disabled = !id;
+    $("clear-reply").disabled = !id;
+    $("pair-search").value = id;
     state.replySide = side;
     state.selection = null;
     scatterHover = null;
-    $("case").value = id;
-    $("reply-case").value = selectedOccurrence();
+    $("reply-search").value = selectedOccurrence();
+    syncControls();
     $("scatter-tip").hidden = true;
     $("reply-tip").hidden = true;
     $("confidence-tip").hidden = true;
@@ -722,22 +1036,46 @@ function start(data) {
     dots.filter(function (pair) { return emphasized(pair) && this !== document.activeElement; }).raise();
   }
 
-  function showTip(event, pair) {
-    const tip = $("scatter-tip");
-    const a = reply(pair, "a").linguistic.word_count;
-    const b = reply(pair, "b").linguistic.word_count;
+  // Shared by both scatters: title, the two replies, each model's prediction, and the difference.
+  function fillPairTip(tip, pair, hoveredSide = "") {
     tip.replaceChildren();
-    element(tip, "b", "", title(pair.discussion));
-    const details = [
-      pair.id, `Actual winner · Reply ${winner(pair)} (${pair[winner(pair).toLowerCase()]})`,
-      ...selectedModels().map(model => {
-        const prediction = pair.predictions[model];
-        const result = prediction.side ? `predicts Reply ${prediction.side.toUpperCase()} (${pair[prediction.side]})` : "tie at 50%";
-        return `${modelName(model)} · ${percent(prediction.win)} actual-winner pairwise win · ${result}`;
-      }),
-      `Change · ${pp(delta(pair))}`, `A ${a} words · B ${b} words · ${regimes[pair.regime]}`,
-    ];
-    for (const detail of details) element(tip, "span", "", detail);
+    element(tip, "div", "tip-title", title(pair.discussion));
+    const sides = element(tip, "div", "tip-line");
+    for (const side of ["a", "b"]) {
+      if (side === "b") element(sides, "span", "tip-separator", "•");
+      const won = winner(pair) === side.toUpperCase();
+      const words = reply(pair, side).linguistic.word_count.toLocaleString();
+      const classes = ["tip-reply", won ? "won" : "", side === hoveredSide ? "hovered" : ""].filter(Boolean).join(" ");
+      element(sides, "span", classes, `${side.toUpperCase()}${won ? " (won delta)" : ""} (${words} words)`);
+    }
+    for (const model of selectedModels()) {
+      const prediction = pair.predictions[model];
+      const line = element(tip, "div", "tip-line");
+      const chance = { a: prediction.a, b: 1 - prediction.a };
+      const other = prediction.side === "a" ? "b" : "a";
+      withIcon(line, model, `${shortName(model)}: ${prediction.side
+        ? `predicted ${prediction.side.toUpperCase()} (${tipPercent(chance[prediction.side])}) over ${other.toUpperCase()} (${tipPercent(chance[other])})`
+        : "tie (50.0% each)"}`);
+      if (prediction.side) {
+        const right = prediction.side.toUpperCase() === winner(pair);
+        const mark = element(line, "span", `tip-mark ${right ? "right" : "wrong"}`, right ? "✓" : "✗");
+        mark.setAttribute("aria-label", right ? "correct" : "incorrect");
+      }
+    }
+    const change = delta(pair);
+    const diff = element(tip, "div", "tip-line");
+    element(diff, "span", "", "Diff:");
+    element(diff, "span", change > 0 ? "tip-gain" : change < 0 ? "tip-loss" : "", tipPoints(change));
+    element(tip, "div", "tip-id", pair.id);
+  }
+
+  // Mouse clicks also focus a dot; only keyboard focus should open its tooltip.
+  const mouseFocus = event => event.type === "focus" && !event.currentTarget.matches(":focus-visible");
+
+  function showTip(event, pair) {
+    if (mouseFocus(event)) return;
+    const tip = $("scatter-tip");
+    fillPairTip(tip, pair);
     highlightScatter(pair.id);
     positionTip(event, tip);
   }
@@ -758,67 +1096,102 @@ function start(data) {
     const height = container.clientHeight;
     if (!width || !height) return;
     container.replaceChildren();
-    const margin = { left: 62, right: 20, top: 8, bottom: 40 };
     const probability = state.axis === "probability";
-    const x = d3.scaleLinear(probability ? [0, 1] : [-maxChange, maxChange], [margin.left, width - margin.right]);
-    const y = d3.scaleLinear([0, 1], [height - margin.bottom, margin.top]);
+    const [first, second] = [shortName(state.reference), shortName(state.comparison)];
+    $("scatter-note").textContent = probability
+      ? `Each dot is a pair of replies. Its position shows the probability each model gave to the reply that won. Dots above the diagonal are pairs where ${second} gave the winner more probability than ${first}.`
+      : `Each dot is a pair of replies, grouped by which model was correct. Its position shows how much more probability one model gave to the reply that won.`;
+    const margin = probability ? { left: 56, right: 14, top: 22, bottom: 48 } : { left: 14, right: 14, top: 8, bottom: 48 };
     const svg = d3.select(container).append("svg").attr("class", "scatter-svg")
       .attr("viewBox", `0 0 ${width} ${height}`).attr("role", "group")
-      .attr("aria-label", `${datasetLabel}. Pairwise win probability for the actual winner. Use the selected pair menu to navigate cases.`);
-    const quadrants = [
-      { key: "comparison-only", lowX: 0, lowY: 0.5, label: `${state.comparison} only` },
-      { key: "both-correct", lowX: 0.5, lowY: 0.5, label: "Both correct" },
-      { key: "both-incorrect", lowX: 0, lowY: 0, label: "Both incorrect" },
-      { key: "reference-only", lowX: 0.5, lowY: 0, label: `${state.reference} only` },
-    ];
+      .attr("aria-label", `${datasetLabel}. Win probability for the reply that won. Use the pair search to find a case.`);
+    const line = (x1, y1, x2, y2) => svg.append("line").attr("class", "reference-line")
+      .attr("x1", x1).attr("y1", y1).attr("x2", x2).attr("y2", y2);
+    const axisTitle = (text, model, transform, anchor = "middle") => {
+      const group = svg.append("g").attr("transform", transform);
+      const label = group.append("text").attr("class", "axis-title").attr("text-anchor", anchor).text(text);
+      if (model && document.getElementById(`icon-${model}`)) {
+        const length = label.node().getComputedTextLength();
+        const start = anchor === "middle" ? -length / 2 : anchor === "end" ? -length : 0;
+        group.append("use").attr("class", "axis-icon").attr("href", `#icon-${model}`)
+          .attr("x", start - 19).attr("y", -12).attr("width", 15).attr("height", 15);
+      }
+    };
+    const plotMiddle = (margin.left + width - margin.right) / 2;
+    let cx;
+    let cy;
+    let labels = null;
+
     if (probability) {
+      const x = d3.scaleLinear([0, 1], [margin.left, width - margin.right]);
+      const y = d3.scaleLinear([0, 1], [height - margin.bottom, margin.top]);
+      const quadrants = [
+        { key: "comparison-only", lowX: 0, lowY: 0.5 },
+        { key: "both-correct", lowX: 0.5, lowY: 0.5 },
+        { key: "both-incorrect", lowX: 0, lowY: 0 },
+        { key: "reference-only", lowX: 0.5, lowY: 0 },
+      ];
       svg.append("g").selectAll("rect").data(quadrants).join("rect")
         .attr("class", "case-quadrant").attr("data-category", row => row.key)
         .attr("x", row => x(row.lowX)).attr("width", x(0.5) - x(0))
         .attr("y", row => y(row.lowY + 0.5)).attr("height", y(0) - y(0.5))
         .attr("fill", row => transitions[row.key].color)
-        .attr("fill-opacity", row => row.key === state.category ? 0.11 : 0.045)
-        .on("click", (_, row) => { if (counts.get(row.key)) setFilter("category", row.key); });
+        .attr("fill-opacity", row => row.key === state.category ? 0.11 : 0.045);
+      svg.append("g").attr("class", "grid").attr("transform", `translate(${margin.left},0)`)
+        .call(d3.axisLeft(y).ticks(4).tickSize(-(width - margin.left - margin.right)).tickFormat(""));
+      line(x.range()[0], y(0.5), x.range()[1], y(0.5));
+      line(x(0.5), y(0), x(0.5), y(1));
+      line(x(0), y(0), x(1), y(1)).attr("stroke-opacity", 0.48);
+      svg.append("g").attr("transform", `translate(0,${y(0)})`)
+        .call(d3.axisBottom(x).ticks(width < 520 ? 4 : 8).tickSizeOuter(0).tickFormat(d3.format(".0%")));
+      svg.append("g").attr("transform", `translate(${margin.left},0)`)
+        .call(d3.axisLeft(y).ticks(4).tickSizeOuter(0).tickFormat(d3.format(".0%")));
+      axisTitle(`${first} win probability`, state.reference, `translate(${plotMiddle},${height - 8})`);
+      axisTitle(`${second} win probability`, state.comparison, `translate(14,${(y(0) + y(1)) / 2}) rotate(-90)`);
+      cx = pair => x(reference(pair).win);
+      cy = pair => y(comparison(pair).win);
+      labels = quadrants.map(row => ({
+        key: row.key, x: x(row.lowX + 0.25), y: row.lowY ? y(1) + 12 : y(0) - 6, anchor: "middle",
+      }));
+    } else {
+      const rows = ["comparison-only", "both-correct", "both-incorrect", "reference-only"];
+      if (counts.get("tie")) rows.push("tie");
+      const x = d3.scaleLinear([-maxChange, maxChange], [margin.left, width - margin.right]);
+      const band = d3.scaleBand(rows, [margin.top, height - margin.bottom]).paddingInner(0.08);
+      svg.append("g").selectAll("rect").data(rows).join("rect")
+        .attr("class", "case-quadrant").attr("data-category", row => row)
+        .attr("x", margin.left).attr("width", width - margin.left - margin.right)
+        .attr("y", row => band(row)).attr("height", band.bandwidth())
+        .attr("fill", row => transitions[row].color)
+        .attr("fill-opacity", row => row === state.category ? 0.11 : 0.045);
+      line(x(0), margin.top, x(0), height - margin.bottom);
+      svg.append("g").attr("transform", `translate(0,${height - margin.bottom})`)
+        .call(d3.axisBottom(x).ticks(width < 520 ? 4 : 8).tickSizeOuter(0)
+          .tickFormat(p => p === 0 ? "0" : `${d3.format("+.0f")(p * 100)} pp`));
+      axisTitle(`← ${first} gave the winner more`, null, `translate(${margin.left},${height - 8})`, "start");
+      axisTitle(`${second} gave the winner more →`, null, `translate(${width - margin.right},${height - 8})`, "end");
+      const spread = Math.max(0, band.bandwidth() - 30);
+      cx = pair => x(delta(pair));
+      cy = pair => band(categoryFor(pair)) + 22 + (replyJitter(pair.id) + 1) / 2 * spread;
+      labels = rows.map(row => ({ key: row, x: margin.left + 6, y: band(row) + 14, anchor: "start" }));
     }
-    svg.append("g").attr("class", "grid").attr("transform", `translate(${margin.left},0)`)
-      .call(d3.axisLeft(y).ticks(4).tickSize(-(width - margin.left - margin.right)).tickFormat(""));
-    const line = (x1, y1, x2, y2) => svg.append("line").attr("class", "reference-line")
-      .attr("x1", x1).attr("y1", y1).attr("x2", x2).attr("y2", y2);
-    line(x.range()[0], y(0.5), x.range()[1], y(0.5));
-    const threshold = x(probability ? 0.5 : 0);
-    line(threshold, y(0), threshold, y(1));
-    if (probability) line(x(0), y(0), x(1), y(1)).attr("stroke-opacity", 0.48);
 
-    svg.append("g").attr("transform", `translate(0,${y(0)})`)
-      .call(d3.axisBottom(x).ticks(width < 520 ? 4 : 8).tickSizeOuter(0)
-        .tickFormat(probability ? d3.format(".0%") : p => p === 0 ? "0" : `${d3.format("+.0f")(p * 100)} pp`));
-    svg.append("g").attr("transform", `translate(${margin.left},0)`)
-      .call(d3.axisLeft(y).ticks(4).tickSizeOuter(0).tickFormat(d3.format(".0%")));
-    svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
-      .attr("x", (margin.left + width - margin.right) / 2).attr("y", height - 5)
-      .text(probability ? `${state.reference} pairwise win probability` : `Pairwise probability change (${state.comparison} − ${state.reference})`);
-    svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
-      .attr("transform", `translate(13,${(y(0) + y(1)) / 2}) rotate(-90)`)
-      .text(`${state.comparison} pairwise win probability`);
     if (!visible.length) {
-      svg.append("text").attr("text-anchor", "middle").attr("x", (margin.left + width - margin.right) / 2)
-        .attr("y", y(0.62)).text("No pairs match these filters");
+      svg.append("text").attr("text-anchor", "middle").attr("x", plotMiddle)
+        .attr("y", height / 2).text("No pairs match these filters");
     }
-
     const dots = svg.append("g").selectAll("circle").data(visible, pair => pair.id).join("circle")
       .attr("class", "case-dot").attr("role", "button")
       .attr("aria-label", pair => `Pair ${pairNumber(pair)}, ${title(pair.discussion)}, ${pp(delta(pair))}`)
       .attr("data-pair", pair => pair.id)
-      .attr("cx", pair => x(probability ? reference(pair).win : delta(pair))).attr("cy", pair => y(comparison(pair).win))
+      .attr("cx", cx).attr("cy", cy)
       .attr("fill", pair => transitions[categoryFor(pair)].color)
       .on("pointerenter pointermove focus", showTip)
       .on("pointerleave blur", () => { $("scatter-tip").hidden = true; highlightScatter(null); });
-    activate(dots, (_, pair) => selectPair(pair.id));
-    if (probability) {
-      svg.append("g").attr("class", "case-quadrant-labels").selectAll("text").data(quadrants).join("text")
-        .attr("x", row => x(row.lowX + 0.25)).attr("y", row => row.lowY ? y(1) + 12 : y(0) - 6)
-        .attr("text-anchor", "middle").text(row => `${row.label} · ${counts.get(row.key) ?? 0}`);
-    }
+    activate(dots, (_, pair) => selectPair(state.pair === pair.id ? "" : pair.id));
+    svg.append("g").attr("class", "case-quadrant-labels").selectAll("text").data(labels).join("text")
+      .attr("x", row => row.x).attr("y", row => row.y).attr("text-anchor", row => row.anchor)
+      .text(row => `${categoryLabel(row.key)} · ${counts.get(row.key) ?? 0}`);
     updatePoints();
   }
 
@@ -836,21 +1209,9 @@ function start(data) {
   }
 
   function showReplyTip(event, row) {
+    if (mouseFocus(event)) return;
     const tip = $("reply-tip");
-    tip.replaceChildren();
-    element(tip, "b", "", row.postTitle);
-    element(tip, "span", "", row.pairId);
-    const count = occurrencesByReply.get(row.replyKey);
-    element(tip, "span", "", `Reply ${row.side.toUpperCase()} · ${row.replyId} · ${count} ${count === 1 ? "occurrence" : "occurrences"} in cohort`);
-    element(tip, "span", "", `Actual delta ${row.outcome} · ${row.words} words · ${transitions[categoryFor(pairIndex.get(row.pairId))].label}`);
-    for (const model of selectedModels()) {
-      const { probability, predicted, error } = row.models[model];
-      const classification = predicted == null ? "tie" : `class ${predicted}`;
-      element(tip, "span", "", `${model} pairwise win ${percent(probability)} · ${classification} · error ${pp(error)}`);
-    }
-    const coverage = Object.entries(row.annotationAvailability)
-      .map(([name, runs]) => `${annotators[name]} ${runs.successful}/${runs.scheduled}`).join(" · ");
-    element(tip, "span", "", `Successful annotation runs · ${coverage}`);
+    fillPairTip(tip, pairIndex.get(row.pairId), row.side);
     highlightScatter(row.pairId, row.side);
     positionTip(event, tip);
   }
@@ -860,32 +1221,28 @@ function start(data) {
     if (scatterHover?.side) highlightScatter(null);
     const container = $("reply-scatter");
     if (!container.clientWidth) return;
-    const models = state.replyModel === "compare" ? selectedModels() : [state[state.replyModel]];
-    const errorAxis = state.replyAxis === "error";
-    $("reply-axis-note").textContent = errorAxis
-      ? "Signed error = pairwise win probability − actual delta."
-      : "Each point represents a reply within a matched pair.";
-    container.classList.toggle("single-model", models.length === 1);
+    const models = selectedModels();
+    $("reply-axis-note").textContent = "Each point is one reply. Hover to see its pair.";
     container.classList.toggle("dense-replies", visibleReplies.length > 260);
     container.replaceChildren();
-    for (const model of models) drawReplyPlot(container, model, errorAxis);
+    for (const model of models) drawReplyPlot(container, model);
     updateReplyPoints();
   }
 
-  function drawReplyPlot(container, model, errorAxis) {
+  function drawReplyPlot(container, model) {
     const chart = element(container, "div", "reply-chart");
     chart.dataset.model = model;
-    element(chart, "h3", "", modelName(model));
+    withIcon(element(chart, "h3", "reply-chart-title"), model, shortName(model));
     const frame = element(chart, "div", "reply-frame");
     const { clientWidth: width, clientHeight: height } = frame;
     const plot = { left: 64, right: width - 13, top: 10, bottom: height - 39 };
     const x = d3.scaleBand([0, 1], [plot.left, plot.right]);
-    const y = d3.scaleLinear(errorAxis ? [-1, 1] : [0, 1], [plot.bottom, plot.top]);
+    const y = d3.scaleLinear([0, 1], [plot.bottom, plot.top]);
     const center = outcome => x(outcome) + x.bandwidth() / 2;
-    const atProbability = (p, outcome) => y(errorAxis ? p - outcome : p);
+    const atProbability = p => y(p);
     const svg = d3.select(frame).append("svg").attr("class", "scatter-svg")
       .attr("viewBox", `0 0 ${width} ${height}`).attr("role", "group")
-      .attr("aria-label", `${model} ${errorAxis ? "signed prediction error" : "pairwise win probability"} by actual delta outcome`);
+      .attr("aria-label", `${shortName(model)} win probability by actual delta outcome`);
 
     svg.append("g").attr("class", "grid").attr("transform", `translate(${plot.left},0)`)
       .call(d3.axisLeft(y).ticks(4).tickSize(-(plot.right - plot.left)).tickFormat(""));
@@ -893,32 +1250,24 @@ function start(data) {
       .attr("x1", x1).attr("y1", y1).attr("x2", x2).attr("y2", y2);
     const boundary = x(1);
     line(boundary, plot.top, boundary, plot.bottom, "reply-divider");
-    if (errorAxis) {
-      line(plot.left, y(0), plot.right, y(0), "reply-divider");
-      for (const outcome of [0, 1]) {
-        const threshold = atProbability(0.5, outcome);
-        line(x(outcome), threshold, x(outcome) + x.bandwidth(), threshold, "reference-line reply-decision");
-      }
-    } else {
-      line(plot.left, y(0.5), plot.right, y(0.5), "reference-line reply-decision");
-    }
+    line(plot.left, y(0.5), plot.right, y(0.5), "reference-line reply-decision");
 
     svg.append("g").attr("transform", `translate(0,${plot.bottom})`)
       .call(d3.axisBottom(x).tickSizeOuter(0).tickFormat(outcome => `Δ ${outcome}`));
     svg.append("g").attr("transform", `translate(${plot.left},0)`)
       .call(d3.axisLeft(y).ticks(4).tickSizeOuter(0)
-        .tickFormat(errorAxis ? value => value ? `${d3.format("+.0f")(100 * value)} pp` : "0" : d3.format(".0%")));
+        .tickFormat(d3.format(".0%")));
     svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
       .attr("x", (plot.left + plot.right) / 2).attr("y", height - 5).text("Actual delta outcome");
     svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
       .attr("transform", `translate(13,${(plot.top + plot.bottom) / 2}) rotate(-90)`)
-      .text(errorAxis ? "Signed prediction error" : "Pairwise win probability");
+      .text("Win probability");
 
     const dots = svg.append("g").selectAll("circle").data(visibleReplies, row => row.occurrenceId).join("circle")
       .attr("class", "reply-dot").attr("role", "button").attr("data-occurrence", row => row.occurrenceId)
-      .attr("aria-label", row => `Reply ${row.side.toUpperCase()} ${row.replyId}, ${row.postTitle}, ${model} pairwise win ${percent(row.models[model].probability)}`)
+      .attr("aria-label", row => `Reply ${row.side.toUpperCase()} ${row.replyId}, ${row.postTitle}, ${shortName(model)} pairwise win ${percent(row.models[model].probability)}`)
       .attr("cx", row => center(row.outcome) + row.jitter * x.bandwidth() * 0.41)
-      .attr("cy", row => y(errorAxis ? row.models[model].error : row.models[model].probability))
+      .attr("cy", row => y(row.models[model].probability))
       .attr("fill", row => row.models[model].correct == null ? "#606b78" : row.models[model].correct ? "#11745d" : "#ae4639")
       .on("pointerenter pointermove focus", showReplyTip)
       .on("pointerleave blur", () => { $("reply-tip").hidden = true; highlightScatter(null); });
@@ -928,9 +1277,9 @@ function start(data) {
       [0, 0.08, "True negative"], [1, 0.08, "False negative"]];
     svg.append("g").attr("class", "reply-regions").selectAll("text").data(regions).join("text")
       .attr("text-anchor", "middle").attr("x", ([outcome]) => center(outcome))
-      .attr("y", ([outcome, probability]) => atProbability(probability, outcome)).text(([, , label]) => label);
+      .attr("y", ([, probability]) => atProbability(probability)).text(([, , label]) => label);
     if (!visibleReplies.length) {
-      svg.append("text").attr("text-anchor", "middle").attr("x", boundary).attr("y", y(errorAxis ? 0.4 : 0.64))
+      svg.append("text").attr("text-anchor", "middle").attr("x", boundary).attr("y", y(0.64))
         .text("No replies match these filters");
     }
   }
@@ -938,7 +1287,7 @@ function start(data) {
   function selectFeature(feature, bringEvidenceIntoView) {
     state.feature = feature;
     state.selection = null;
-    if (state.mode !== "compare") state.mode = feature ? "feature" : "components";
+    if (feature) state.mode = "feature";
     renderAnatomy();
     markContributions();
     if (bringEvidenceIntoView) {
@@ -947,9 +1296,7 @@ function start(data) {
   }
 
   function runViews(pair) {
-    const activeAnnotators = state.mode === "compare"
-      ? [state.annotator, ...Object.keys(annotators).filter(name => name !== state.annotator)]
-      : [state.annotator];
+    const activeAnnotators = ["gemini"];
     const byAnnotator = runSlots.get(pair.id);
     const preferred = activeAnnotators.flatMap(name => byAnnotator[name]);
     const byNumber = d3.group(preferred, slot => slot.number);
@@ -961,16 +1308,16 @@ function start(data) {
     }
     const menu = $("run");
     const entries = numbers.map(number => {
-      const label = byNumber.get(number).map(slot => {
-        const status = successfulReplies(slot) === 2 ? "both replies" : succeeded(slot.a) ? "A only"
-          : succeeded(slot.b) ? "B only" : "unavailable";
-        return activeAnnotators.length === 1 ? status : `${annotators[slot.annotator]} ${status}`;
-      }).join(" / ");
-      const option = new Option(`Run ${number} · ${label}`, number);
+      const slot = byNumber.get(number)[0];
+      const option = new Option(`Run ${number}`, number);
       option.disabled = !usable.includes(number);
+      const both = successfulReplies(slot) === 2;
+      option.className = option.disabled ? "unavailable" : both ? "" : "partial";
+      option.title = both ? "Annotated for both replies"
+        : succeeded(slot.a) ? "This run failed for reply B" : succeeded(slot.b) ? "This run failed for reply A"
+          : "This run failed for both replies";
       return option;
     });
-    if (!usable.length) entries.unshift(new Option("No successful run", ""));
     menu.replaceChildren(...entries);
     menu.value = state.run ?? "";
     menu.disabled = !usable.length;
@@ -1015,7 +1362,8 @@ function start(data) {
     $("feature").value = state.feature;
     $("highlight").value = state.mode;
     $("anatomy-content").hidden = !pair;
-    for (const control of ["highlight", "annotator", "feature", "run"]) $(control).disabled = !pair;
+    for (const control of ["highlight", "feature", "run"]) $(control).disabled = !pair;
+    document.querySelector(".feature-control").hidden = state.mode !== "feature";
     if (!pair) {
       $("case-context").textContent = "Select a matching pair to inspect its arguments.";
       display = undefined;
@@ -1024,11 +1372,11 @@ function start(data) {
 
     $("case-context").textContent = `Pair #${pairNumber(pair)} · ${pair.discussion} · ${regimes[pair.regime]} · Actual winner: Reply ${winner(pair)}` +
       (state.replySide ? ` · Focused reply ${state.replySide.toUpperCase()} (${pair[state.replySide]})` : "");
-    $("annotator").value = state.annotator;
     const views = runViews(pair);
     const slots = Object.values(runSlots.get(pair.id)).flat();
-    renderRunAvailability(slots);
+    renderFeatureOptions(views, pair);
     renderFeatureProvenance(pair, slots);
+    syncControls();
     display = {
       ...collectAnnotations(views), views, panels: {}, edgePreview: null,
       texts: { op: posts[pair.discussion], a: reply(pair, "a").text, b: reply(pair, "b").text },
@@ -1041,25 +1389,19 @@ function start(data) {
     if (state.mode === "plain") {
       summary.textContent = "Original text";
     } else if (selectedFeature) {
-      const label = featureLabel(state.feature);
       const evidence = views.map(({ run }) => featureEvidence(run, state.feature));
       const placed = d3.sum(evidence, item => item.placed);
       const unplaced = d3.sum(evidence, item => item.unplaced);
       const missing = evidence.filter(item => item.observation?.value == null).length;
-      summary.textContent = `${label} · ${placed ? `${placed} source link${placed === 1 ? "" : "s"}` : "No located evidence"}` +
+      summary.textContent = `${placed ? `${placed} highlighted passage${placed === 1 ? "" : "s"} in this run` : "No passages located for this feature"}` +
         (unplaced ? ` · ${unplaced} without a unique offset` : "") +
-        (missing ? ` · Missing score in ${missing} of ${views.length} run slots` : "");
+        (missing ? ` · No score for ${missing === views.length ? "either reply" : "one reply"} in this run` : "");
     } else if (state.mode === "feature") {
       summary.textContent = "Choose an argumentative feature or click its contribution.";
     } else {
-      summary.textContent = `${available} of ${views.length} run slots have validated annotations`;
-    }
-    if (state.mode === "compare") {
-      element(summary, "span", "comparison-key").textContent = " · ";
-      for (const name of Object.keys(annotators)) {
-        const key = element(summary, "span", "comparison-key", annotators[name]);
-        key.dataset.tone = name;
-      }
+      const failed = views.filter(view => view.run?.status !== "success").map(view => `reply ${view.side.toUpperCase()}`);
+      summary.textContent = "Highlighted passages are the claims and reasons Gemini found in this run." +
+        (failed.length ? ` This run failed for ${failed.join(" and ")}.` : "");
     }
 
     const documents = $("documents");
@@ -1072,8 +1414,9 @@ function start(data) {
       if (source !== "op") {
         const won = winner(pair) === source.toUpperCase();
         const words = reply(pair, source).linguistic.word_count;
-        element(head, "span", won ? "reply-outcome winner" : "reply-outcome",
-          `Δ ${Number(won)} · ${words} words`);
+        const outcome = element(head, "span", "reply-outcome");
+        element(outcome, "span", won ? "delta-badge won" : "delta-badge", won ? "Δ Received a delta" : "No delta");
+        element(outcome, "span", "muted", `${words.toLocaleString()} words`);
       }
       const text = element(column, "div", "source-text");
       text.dataset.source = source;
@@ -1082,6 +1425,9 @@ function start(data) {
       display.panels[source] = text;
       if (source !== "op") {
         for (const view of views.filter(view => view.side === source)) drawGraph(column, view);
+      } else {
+        element(column, "p", "graph-hint", "Each reply’s graph shows the points Gemini found and how they connect. " +
+          "Hover over a point or an arrow to see its text, and click a point to select it.");
       }
     }
     renderRelationshipFilter();
@@ -1111,8 +1457,7 @@ function start(data) {
   }
 
   function renderMarks(focusSegment) {
-    const edge = display.edgePreview;
-    const endpoints = new Set(edge ? [edge.source.key, edge.target.key] : []);
+    const endpoints = new Set(previewKeys(display.edgePreview));
     const focused = document.activeElement;
     if (!focusSegment && focused?.matches(".text-mark")) {
       focusSegment = { source: focused.parentElement.dataset.source, start: focused.dataset.start };
@@ -1140,7 +1485,8 @@ function start(data) {
         const feature = (state.mode === "feature" || state.mode === "compare") &&
           active.some(item => item.features.includes(state.feature));
         if (state.mode === "compare") mark.dataset.tone = models.size > 1 ? "both" : [...models][0];
-        mark.classList.toggle("active", Boolean(selected || (feature && state.mode === "feature")));
+        // Yellow marks only what the user selected; the chosen feature's evidence keeps the normal highlight.
+        mark.classList.toggle("active", Boolean(selected));
         mark.classList.toggle("feature-evidence", Boolean(feature && state.mode === "compare"));
         mark.classList.toggle("edge-endpoint", active.some(item => endpoints.has(item.key)));
         mark.classList.toggle("overlap", found.length > 1);
@@ -1198,15 +1544,18 @@ function start(data) {
   function markGraphNodes(endpoints) {
     const linked = new Set(selectedAnnotations().map(item => item.key).filter(Boolean));
     if (state.selection?.node) linked.add(state.selection.node);
-    if (state.mode !== "plain" && state.mode !== "components") {
-      for (const [key, node] of display.nodes) {
-        if (node.features.includes(state.feature)) linked.add(key);
-      }
-    }
+    const featureNodes = new Set(state.mode === "feature" ? [...display.nodes]
+      .filter(([, node]) => node.features.includes(state.feature)).map(([key]) => key) : []);
+    // When a node is previewed, the nodes it connects to stay at full strength.
+    const preview = display.edgePreview;
+    const neighbours = new Set(preview && !preview.target ? d3.select("#documents").selectAll(".graph-edge").data()
+      .filter(edge => edge.graphId === preview.graphId && (edge.source.key === preview.key || edge.target.key === preview.key))
+      .flatMap(edge => [edge.source.key, edge.target.key]) : []);
     d3.select("#documents").selectAll(".graph-node")
       .classed("linked", node => linked.has(node.key))
+      .classed("feature-node", node => featureNodes.has(node.key) && !linked.has(node.key))
       .classed("edge-endpoint", node => endpoints.has(node.key))
-      .classed("dimmed", node => display.edgePreview?.graphId === node.graphId && !endpoints.has(node.key))
+      .classed("dimmed", node => display.edgePreview?.graphId === node.graphId && !endpoints.has(node.key) && !neighbours.has(node.key))
       .attr("aria-pressed", node => String(linked.has(node.key)));
   }
 
@@ -1219,14 +1568,23 @@ function start(data) {
     $("relationship-count").textContent = `${count} of ${edges.size()} relationships shown`;
   }
 
+  // A preview is either an arrow (highlights both ends) or a node (highlights that node and its arrows).
+  function previewKeys(preview) {
+    if (!preview) return [];
+    return preview.source && preview.target ? [preview.source.key, preview.target.key] : [preview.key];
+  }
+
   function previewEdge() {
-    const edge = display.pointerEdge ?? display.focusedEdge ?? null;
+    const edge = display.pointerEdge ?? display.pointerNode ?? display.focusedEdge ?? display.focusedNode ?? null;
     if (edge === display.edgePreview) return;
     const panels = Object.values(display.panels);
     if (!display.edgePreview) display.scrollBeforePreview = panels.map(panel => panel.scrollTop);
     display.edgePreview = edge;
+    const isNode = Boolean(edge && !edge.target);
+    const touches = item => isNode && (item.source.key === edge.key || item.target.key === edge.key);
     d3.select("#documents").selectAll(".graph-edge")
-      .classed("dimmed", item => edge?.graphId === item.graphId && item !== edge);
+      .classed("previewed", item => item === edge || touches(item))
+      .classed("dimmed", item => edge?.graphId === item.graphId && item !== edge && !touches(item));
     renderMarks();
     panels.forEach((panel, index) => {
       panel.scrollTop = display.scrollBeforePreview[index];
@@ -1257,8 +1615,8 @@ function start(data) {
     const runLabel = number == null ? "No successful run" : `Run ${number}`;
     element(card, "p", "graph-label", `${annotators[annotator]} · ${runLabel} · Argument graph`);
     if (run?.status !== "success" || !Object.keys(run.nodes ?? {}).length) {
-      const reason = succeeded(run) ? (isTraining ? "Training export includes the run scores and availability" : "No components extracted") : number == null ? "Missing annotation"
-        : `Missing annotation · ${scheduled ? annotationStatus(run) : "Run not scheduled"}`;
+      const reason = succeeded(run) ? (isTraining ? "Argument graphs and highlights are only available for the test pairs" : "No components extracted") : number == null ? "Missing annotation"
+        : `This run failed for this reply (${scheduled ? annotationStatus(run).toLowerCase() : "not scheduled"})`;
       element(card, "p", "empty", reason);
       return;
     }
@@ -1266,35 +1624,54 @@ function start(data) {
     const graphId = `${side}-${annotator}-${number}`;
     const positions = new Map();
     const groupLabels = [];
-    let top = 30;
+    // Drawn at 1 unit per pixel: nodes keep a fixed size and each row holds as many as fit the
+    // card's width, so the whole graph shows at once without scrolling.
+    const width = Math.max(263, card.clientWidth - 2);
+    const [step, rowStep] = [50, 62];
+    const perRow = Math.max(6, Math.floor((width - 46) / step) + 1);
+    let top = 58;
     for (const source of ["op", side]) {
       const nodes = [...display.nodes.values()].filter(node =>
         node.side === side && node.annotator === annotator && node.number === number && node.source === source);
       if (!nodes.length) continue;
       groupLabels.push({ source, y: top - 14 });
       for (const [i, node] of nodes.entries()) {
-        positions.set(node.id, { ...node, graphId, x: 23 + (i % 6) * 43, y: top + Math.floor(i / 6) * 37 });
+        positions.set(node.id, { ...node, graphId, x: 23 + (i % perRow) * step, y: top + Math.floor(i / perRow) * rowStep });
       }
-      top += 37 * Math.ceil(nodes.length / 6) + 9;
+      top += rowStep * Math.ceil(nodes.length / perRow) + 9;
     }
     const graph = element(card, "div", "graph-scroll");
     const svg = d3.select(graph).append("svg").attr("class", "graph-svg")
-      .attr("viewBox", `0 0 263 ${top - 22}`).attr("role", "group")
+      .attr("viewBox", `0 0 ${width} ${top - 22}`).attr("role", "group")
       .attr("aria-label", `Reply ${side.toUpperCase()} graph, ${annotators[annotator]} run ${number}`);
     const markerId = type => `arrow-${graphId}-${type}`;
     const markers = svg.append("defs").selectAll("marker").data(Object.keys(relationshipColors)).join("marker")
       .attr("id", markerId).attr("viewBox", "0 -5 10 10").attr("refX", 9).attr("refY", 0)
-      .attr("markerWidth", 6).attr("markerHeight", 6).attr("orient", "auto");
+      // Sized in pixels rather than stroke widths, so bold arrows keep the same arrowhead.
+      .attr("markerUnits", "userSpaceOnUse").attr("markerWidth", 11).attr("markerHeight", 11).attr("orient", "auto");
     markers.append("path").attr("d", "M0,-5L10,0L0,5Z").attr("fill", type => relationshipColors[type]);
-    svg.selectAll("text.lane").data(groupLabels).join("text").attr("class", "lane")
-      .attr("x", 9).attr("y", label => label.y)
-      .text(label => label.source === "op" ? "OP components" : `Reply ${side.toUpperCase()} components`);
+    // Arrows within a row arc above it, higher for longer spans, so they nest instead of piling up
+    // on the row line. Arrows between rows keep a gentle bend. Each end leaves the node along the curve.
     const edgePath = ({ source: a, target: b, separation }) => {
       const length = Math.hypot(b.x - a.x, b.y - a.y);
       const ux = (b.x - a.x) / length;
       const uy = (b.y - a.y) / length;
-      const bend = Math.min(24, length / 5) + separation;
-      return `M${a.x + 12 * ux},${a.y + 12 * uy} Q${(a.x + b.x) / 2 - bend * uy},${(a.y + b.y) / 2 + bend * ux} ${b.x - 13 * ux},${b.y - 13 * uy}`;
+      let cx;
+      let cy;
+      if (Math.abs(a.y - b.y) < 1) {
+        const height = Math.min(rowStep * 0.75, 10 + length * 0.16) + Math.abs(separation);
+        [cx, cy] = [(a.x + b.x) / 2, a.y - 2 * height];
+      } else {
+        const bend = Math.min(24, length / 5) + separation;
+        [cx, cy] = [(a.x + b.x) / 2 - bend * uy, (a.y + b.y) / 2 + bend * ux];
+      }
+      const toward = (from, x, y, distance) => {
+        const size = Math.hypot(x - from.x, y - from.y) || 1;
+        return [from.x + distance * (x - from.x) / size, from.y + distance * (y - from.y) / size];
+      };
+      const [sx, sy] = toward(a, cx, cy, 12);
+      const [ex, ey] = toward(b, cx, cy, 13);
+      return `M${sx},${sy} Q${cx},${cy} ${ex},${ey}`;
     };
     const edgesByEndpoints = d3.group(run.edges, ([sourceId, targetId]) => `${sourceId}/${targetId}`);
     const relationships = [...edgesByEndpoints.values()].flatMap(edges =>
@@ -1321,12 +1698,20 @@ function start(data) {
       .attr("class", "graph-node").attr("role", "button").attr("tabindex", 0)
       .attr("data-node", node => node.id).attr("transform", node => `translate(${node.x},${node.y})`)
       .attr("aria-label", node => `${node.id} · ${node.roles.join(", ")}`);
+    // Row labels go on top of the arrows, with a halo so arcs passing behind them stay readable.
+    svg.append("g").selectAll("text").data(groupLabels).join("text").attr("class", "lane")
+      .attr("x", 9).attr("y", label => label.y)
+      .text(label => label.source === "op" ? "OP components" : `Reply ${side.toUpperCase()} components`);
     nodes.append("circle").attr("r", 12).attr("fill", node => node.source === "op" ? "#dbe5ef" : "#e9f3ef");
     nodes.append("text").attr("text-anchor", "middle").attr("dy", "0.34em").text(node => node.id);
     nodes.append("title").text(node => {
       const quote = node.span ? display.texts[node.source].slice(...node.span) : node.quote;
       return `${node.id} · ${node.roles.join(", ")}\n${quote}`;
     });
+    nodes.on("pointerenter", (_, node) => { display.pointerNode = node; previewEdge(); })
+      .on("pointerleave", () => { display.pointerNode = null; previewEdge(); })
+      .on("focus", (_, node) => { display.focusedNode = node; previewEdge(); })
+      .on("blur", () => { display.focusedNode = null; previewEdge(); });
     activate(nodes, (_, node) => selectNode(node));
   }
 
@@ -1338,49 +1723,6 @@ function start(data) {
     return element(table, "tbody");
   }
 
-  function runButton(parent, slot, panel, fromFeature = false) {
-    const { annotator, number } = slot;
-    const key = `${annotator}-${number}`;
-    const button = element(parent, "button", "run-link", `${annotators[annotator]} run ${number}`);
-    button.type = "button";
-    button.dataset.run = key;
-    button.disabled = !successfulReplies(slot);
-    button.setAttribute("aria-pressed", state.annotator === annotator && state.run === number);
-    button.onclick = () => {
-      state.annotator = annotator;
-      state.run = number;
-      state.selection = null;
-      if (fromFeature && state.mode !== "compare") state.mode = "feature";
-      renderAnatomy();
-      panel.querySelector(`[data-run="${key}"]`)?.focus({ preventScroll: true });
-      if (fromFeature) $("annotation-summary").scrollIntoView({ block: "nearest" });
-    };
-  }
-
-  function renderRunAvailability(slots) {
-    const panel = $("run-availability");
-    panel.replaceChildren();
-    const table = element(panel, "table", "score-table run-availability");
-    element(table, "caption", "", "Run availability");
-    const header = element(element(table, "thead"), "tr");
-    element(header, "th", "", "Reply").scope = "col";
-    for (const slot of slots) {
-      const head = element(header, "th");
-      head.scope = "col";
-      runButton(head, slot, panel);
-    }
-    const body = element(table, "tbody");
-    for (const side of ["a", "b"]) {
-      const row = element(body, "tr");
-      element(row, "th", "", side.toUpperCase()).scope = "row";
-      for (const slot of slots) {
-        const run = slot[side];
-        const cell = element(row, "td", succeeded(run) ? "run-success" : "run-missing", annotationStatus(run));
-        cell.dataset.status = run?.status ?? "missing";
-      }
-    }
-  }
-
   function featureEvidence(run, feature) {
     const observation = run?.features?.[feature];
     if (!observation) return { observation, placed: 0, unplaced: 0 };
@@ -1389,53 +1731,57 @@ function start(data) {
     return { observation, placed, unplaced: locations.length - placed };
   }
 
+  // Lists features by how many passages Gemini marked for them in the run shown (Reply A + Reply B).
+  // A newly selected pair starts on its most frequent feature; the opening example keeps its configured one.
+  function renderFeatureOptions(views, pair) {
+    const counts = new Map([...featureGroups.all].map(feature =>
+      [feature, d3.sum(views, ({ run }) => featureEvidence(run, feature).placed)]));
+    const ordered = [...featureGroups.all].sort((a, b) => counts.get(b) - counts.get(a) || featureLabel(a).localeCompare(featureLabel(b)));
+    if (pair.id !== featurePairId) {
+      featurePairId = pair.id;
+      if (counts.get(ordered[0]) > 0) state.feature = ordered[0];
+    }
+    options($("feature"), [["", "Choose a feature"], ...ordered.map(feature =>
+      [feature, `${featureLabel(feature)} (${counts.get(feature)})`])], state.feature);
+  }
+
+  let featurePairId = demo.pair;
+
+  const listJoin = items => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+  // Spells out the score each reply gets for the chosen feature and the runs behind it.
   function renderFeatureProvenance(pair, slots) {
-    const panel = $("feature-provenance");
-    panel.replaceChildren();
+    const line = $("feature-provenance");
+    line.replaceChildren();
     const feature = state.feature;
     const aggregate = pair.argument[feature];
-    panel.hidden = !aggregate;
-    if (!aggregate) return;
-
-    const usedBy = selectedModels().filter(model => pair.predictions[model].terms?.[feature] != null);
-    const heading = element(panel, "h3", "", `${featureLabel(feature)} · Gemini feature provenance`);
-    heading.id = "feature-provenance-heading";
-    panel.setAttribute("aria-labelledby", heading.id);
-    const summary = element(panel, "p", "provenance-summary muted");
+    line.hidden = state.mode !== "feature" || !aggregate;
+    if (line.hidden) return;
+    const kind = featureGroups.counts?.includes(feature) ? "count" : featureGroups.quality?.includes(feature) ? "rating" : "presence";
+    const head = element(line, "span", "feature-line-head");
+    element(head, "b", "", featureLabel(feature));
+    head.append(" · The models use each reply’s average across Gemini’s runs.");
+    const geminiSlots = slots.filter(slot => slot.annotator === "gemini");
     for (const side of ["a", "b"]) {
-      const { value, count } = aggregate[side];
-      element(summary, "span", "", `Reply ${side.toUpperCase()} mean ${score(value)} · ${count}/${annotationSchedule.gemini.length} valid Gemini observations`);
-    }
-    if (aggregate.a.value != null && aggregate.b.value != null) {
-      element(summary, "span", "", `A − B ${score(aggregate.a.value - aggregate.b.value)}`);
-    }
-
-    const body = makeTable(panel, "Individual run scores and evidence", ["Extraction run", "Reply A", "Reply B"]);
-    body.closest("table").classList.add("provenance-table");
-    for (const slot of slots) {
-      const row = element(body, "tr");
-      const head = element(row, "th");
-      head.scope = "row";
-      runButton(head, slot, panel, true);
-      for (const side of ["a", "b"]) {
-        const run = slot[side];
-        const { observation, placed, unplaced } = featureEvidence(run, feature);
-        const included = slot.annotator === "gemini" && aggregate[side].runs.includes(slot.number);
-        const value = observation?.value;
-        const cell = element(row, "td", "", score(value));
-        cell.dataset.inAggregate = String(included);
-        if (value == null) {
-          const reason = observation ? featureLabel(observation.status) : succeeded(run) ? "No feature score" : annotationStatus(run);
-          element(cell, "small", "", reason);
-          continue;
-        }
-        const usage = usedBy.length ? `Used by ${usedBy.join(" and ")}` : "Included in Gemini mean";
-        element(cell, "small", "", `${value === 0 ? "Valid zero · " : ""}${included ? usage : "Comparison score"}`);
-        const links = placed ? `${placed} source link${placed === 1 ? "" : "s"}` : "No located evidence";
-        element(cell, "small", "", links + (unplaced ? ` · ${unplaced} without a unique offset` : ""));
+      const runs = geminiSlots.map(slot => ({ number: slot.number, value: featureEvidence(slot[side], feature).observation?.value }));
+      const valid = runs.filter(run => run.value != null);
+      const failed = runs.filter(run => run.value == null).map(run => `run ${run.number}`);
+      const row = element(line, "span", "feature-line-row");
+      element(row, "b", "", `Reply ${side.toUpperCase()}${winner(pair) === side.toUpperCase() ? " (won the delta)" : ""}: `);
+      const values = valid.map(run => shortScore(run.value));
+      const average = shortScore(aggregate[side].value);
+      if (!valid.length) row.append("no run produced a score");
+      else if (kind === "presence") {
+        row.append(`found in ${valid.filter(run => run.value > 0).length} of ${valid.length} run${valid.length === 1 ? "" : "s"} (score ${average})`);
+      } else if (kind === "rating") {
+        row.append(`rated ${average} on average · runs rated ${listJoin(values)}`);
+      } else {
+        row.append(`${average} on average · runs found ${listJoin(values)}`);
       }
+      if (failed.length) row.append(` · ${listJoin(failed)} failed`);
     }
   }
+
 
   function renderScores(pair, views) {
     const container = $("scores");
@@ -1497,9 +1843,6 @@ function start(data) {
     }
     prediction.replaceChildren();
     contributions.replaceChildren();
-    const sources = $("decomp-sources");
-    sources.replaceChildren();
-    sources.hidden = true;
     $("hide-near-zero").disabled = true;
     const check = $("decomp-check");
     check.textContent = "";
@@ -1508,21 +1851,47 @@ function start(data) {
       element(prediction, "p", "empty", "Select a matching pair to compare its predictions.");
       return;
     }
-    element(prediction, "p", "muted prediction-orientation", "Pairwise win probability for the actual winner");
+    // The same pair details as the scatter tooltips: title, the two replies, and the pair ID.
+    const pairSummary = element(prediction, "div", "pair-summary");
+    element(pairSummary, "div", "tip-title", title(pair.discussion)).title = title(pair.discussion);
+    const sides = element(pairSummary, "div", "tip-line");
+    for (const side of ["a", "b"]) {
+      if (side === "b") element(sides, "span", "tip-separator", "•");
+      const won = winner(pair) === side.toUpperCase();
+      element(sides, "span", won ? "tip-reply won" : "tip-reply",
+        `${side.toUpperCase()}${won ? " (won delta)" : ""} (${reply(pair, side).linguistic.word_count.toLocaleString()} words)`);
+    }
+    element(pairSummary, "div", "tip-id", pair.id);
+    element(prediction, "p", "muted prediction-orientation", "Probability each model gave the reply that won");
     const metrics = element(prediction, "div", "prediction-metrics");
     const before = reference(pair);
     const after = comparison(pair);
     const change = logit(after.win) - logit(before.win);
-    const outcome = prediction => prediction.side ? `Predicts Reply ${prediction.side.toUpperCase()}` : "Tie at 50%";
-    for (const [label, value, detail] of [
-      [`${state.reference} · Reference`, precisePercent(before.win), outcome(before)],
-      [`${state.comparison} · Comparison`, precisePercent(after.win), outcome(after)],
-      [`${state.comparison} − ${state.reference}`, `${signed(100 * delta(pair))} pp`, Number.isFinite(change) ? `${signed(change)} log-odds` : ""],
+    const outcome = (parent, prediction) => {
+      if (!prediction.side) return void element(parent, "span", "muted predicted", "Tie (50.0% each)");
+      const right = prediction.side.toUpperCase() === winner(pair);
+      // The mark sits in its own column, so it stays beside the text when the text wraps.
+      const line = element(parent, "span", `predicted ${right ? "right" : "wrong"}`);
+      const chance = { a: prediction.a, b: 1 - prediction.a };
+      const other = prediction.side === "a" ? "b" : "a";
+      element(line, "span", "predicted-text",
+        `Predicted ${prediction.side.toUpperCase()} (${tipPercent(chance[prediction.side])}) over ${other.toUpperCase()} (${tipPercent(chance[other])})`);
+      const mark = element(line, "span", "tip-mark", right ? "✓" : "✗");
+      mark.setAttribute("aria-label", right ? "correct" : "incorrect");
+    };
+    for (const [model, label, value, detail] of [
+      [state.reference, shortName(state.reference), precisePercent(before.win), before],
+      [state.comparison, shortName(state.comparison), precisePercent(after.win), after],
+      [null, "Diff", `${signed(100 * delta(pair))} pp`, null],
     ]) {
       const metric = element(metrics, "div", "prediction-metric");
-      element(metric, "span", "muted", label);
+      if (!model) metric.title = `${shortName(state.comparison)} minus ${shortName(state.reference)}`;
+      const name = element(metric, "span", "muted metric-name");
+      if (model) withIcon(name, model, label);
+      else name.textContent = label;
       element(metric, "strong", "", value);
-      element(metric, "span", "muted", detail);
+      if (detail) outcome(metric, detail);
+      else element(metric, "span", "muted predicted", `${shortName(state.comparison)} − ${shortName(state.reference)}`);
     }
     const terms = before.terms && after.terms ? contributionDifferences(before.terms, after.terms) : null;
     const hierarchy = terms && contributionHierarchy(terms, Object.keys(reply(pair, "a").linguistic), featureGroups);
@@ -1532,19 +1901,24 @@ function start(data) {
     }
     const { families, rawTotal } = hierarchy;
     const familyTotal = sumContributions(families);
-    const labels = { shared: "Shared features", comparison: `${state.comparison}-only terms`, reference: `${state.reference}-only terms removed` };
+    const labels = { shared: "Shared features", comparison: `${shortName(state.comparison)}-only terms`, reference: `${shortName(state.reference)}-only terms removed` };
     const subtotals = Object.keys(labels).map(source => sumContributions(terms.filter(term => term.source === source)));
     const verified = Math.abs(familyTotal - rawTotal) <= data.tolerance && Math.abs(familyTotal - change) <= data.tolerance &&
       Math.abs(d3.fsum(subtotals) - familyTotal) <= data.tolerance;
     check.dataset.verified = String(verified);
-    check.textContent = `Σ families ${signed(familyTotal)} · Actual Δ ${signed(change)} log-odds · ${verified ? "Verified" : "Mismatch"}`;
-    Object.values(labels).forEach((label, index) => {
-      const item = element(sources, "div");
-      element(item, "dt", "", label);
-      element(item, "dd", "", signed(subtotals[index]));
-    });
-    sources.hidden = false;
+    const possessive = name => name.endsWith("s") ? `${name}’` : `${name}’s`;
+    check.textContent = `Each bar shows how much a group of features moved ${possessive(shortName(state.comparison))} prediction compared with ` +
+      `${possessive(shortName(state.reference))}. Green bars moved it toward the reply that won; red bars moved it away.`;
+    // The bars should add up to the change between the models; say so only when they don't.
+    if (!verified) element(check, "span", "decomp-warning", "These bars do not add up to the difference between the two models.");
     $("hide-near-zero").disabled = false;
+    const header = element(contributions, "div", "term-header");
+    element(header, "span", "", "Feature group");
+    element(header, "span");
+    const unit = element(header, "span", "unit", "Log-odds");
+    unit.title = "Models add up evidence on the log-odds scale, so these values sum exactly to the difference between " +
+      "the two models. Positive values favour the reply that won. Equal steps are equal amounts of evidence, " +
+      "but they do not translate into a fixed number of percentage points.";
 
     const scaleRows = families.flatMap(family => [family, family.hidden, ...family.children.flatMap(predictor =>
       predictor.children ? [predictor, predictor.hidden, ...predictor.children] : [predictor])]);
@@ -1562,8 +1936,8 @@ function start(data) {
         row.onclick = () => selectFeature(feature, true);
       }
       if (source) {
-        row.title = `${labels[source]} · ${state.reference} ${before == null ? "absent" : signed(before)} · ` +
-          `${state.comparison} ${after == null ? "absent" : signed(after)} · Change ${signed(value)} log-odds`;
+        row.title = `${labels[source]} · ${shortName(state.reference)} ${before == null ? "absent" : signed(before)} · ` +
+          `${shortName(state.comparison)} ${after == null ? "absent" : signed(after)} · Change ${signed(value)} log-odds`;
       } else {
         row.title = `Subtotal ${signed(value)} log-odds`;
       }
@@ -1618,16 +1992,42 @@ function start(data) {
 
 async function launch() {
   const menu = $("dataset");
+  for (const id of pageConfig.hiddenControls ?? []) {
+    const control = $(id);
+    if (control) (control.closest("label") ?? control).hidden = true;
+  }
+  segmentedSelect(menu);
+  iconSelect($("reference-model"));
+  iconSelect($("comparison-model"));
+  segmentedSelect($("axis"));
+  segmentedSelect($("highlight"));
+  segmentedSelect($("run"));
+  searchSelect($("feature"), "Search the 25 argument features", { noMatch: "No matching features" });
+  searchSelect($("pair-search"), "Search by discussion title or pair number", { noMatch: "No matching pairs", clearable: false });
+  searchSelect($("reply-search"), "Search by discussion title or pair number", { noMatch: "No matching replies", clearable: false });
   const datasets = { heldout: await readData("heldout-data") };
-  const trainingOption = menu.querySelector('[value="train"]');
-  trainingOption.disabled = !$("training-data").textContent.length;
-  if (trainingOption.disabled) trainingOption.textContent += " · unavailable";
+  const hasTraining = Boolean($("training-data").textContent.length);
+  menu.closest("label").hidden = !hasTraining;
   let current = "heldout";
   let cleanup = start(datasets[current]);
+  // Tooltips are fixed to the window, so they would stay put while the page scrolls under them.
+  // Focus outlines are for keyboard users. After a mouse click the charts already show the selection,
+  // so the outline is hidden until the keyboard is used again.
+  document.addEventListener("pointerdown", () => document.documentElement.classList.add("pointer-input"), true);
+  document.addEventListener("keydown", () => document.documentElement.classList.remove("pointer-input"), true);
+  addEventListener("scroll", () => {
+    for (const tip of document.querySelectorAll(".tooltip")) tip.hidden = true;
+  }, { passive: true });
+  // Speech-bubble tails alternate between the bottom-left and bottom-right of each visible card.
+  [...document.querySelectorAll("main .panel")]
+    .filter(card => !card.closest("[hidden]") && !card.parentElement.closest(".panel"))
+    .forEach((card, index) => card.classList.add(index % 2 ? "tail-right" : "tail-left"));
+  if (!hasTraining) return;
   menu.onchange = async () => {
     const next = menu.value;
     if (next === current || menu.selectedOptions[0]?.disabled) return;
     menu.disabled = true;
+    syncControls();
     try {
       datasets[next] ??= await readData("training-data");
       cleanup();
@@ -1641,6 +2041,7 @@ async function launch() {
     } finally {
       menu.value = current;
       menu.disabled = false;
+      syncControls();
     }
   };
 }

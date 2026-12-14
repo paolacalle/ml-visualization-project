@@ -1,19 +1,24 @@
-"""Package the existing held-out visualization exports into one offline HTML slide."""
+"""Build the offline model comparison explorer and optional team results bundle."""
 
 import argparse
 import base64
 from collections import defaultdict
 from contextlib import closing
+import csv
 import gzip
 import hashlib
+from io import StringIO
 import json
 import math
 from pathlib import Path
 import re
 import sqlite3
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pyarrow.parquet as pq
+
+from team_results import encode_json, write_database
 
 
 HERE = Path(__file__).resolve().parent
@@ -29,6 +34,19 @@ MODELS = {
     "H11": "Linguistic and selected argumentative quality features",
     "Latent": "Latent representation",
 }
+TEAM_MODELS = {
+    "H2": "Text measures",
+    "H3": "Argument structure",
+    "H10": "Combined",
+}
+TEAM_PRESETS = [
+    ("H2", "H3", "Text measures vs. Argument structure"),
+    ("H2", "H10", "Text measures vs. Combined"),
+    ("H3", "H10", "Argument structure vs. Combined"),
+]
+TEAM_OUTPUT = HERE / "dist/team-model-comparison.html"
+TEAM_TITLE = "Modelling Arguments: Comparing Approaches"
+TEAM_CREDITS = "Paola Calle, Evan Powell, George Buck and David Lopez · Group 18"
 TOLERANCE = 1e-10
 
 
@@ -45,7 +63,7 @@ def logit(p):
     return math.log(p) - math.log1p(-p)
 
 
-def load_predictions(visual):
+def load_predictions(visual, models=MODELS):
     cohort = {}
     for row in rows(visual, "pairs", filters=[(POLICY, "=", True)]):
         if row["pair_id"] in cohort:
@@ -54,7 +72,8 @@ def load_predictions(visual):
 
     predictions = defaultdict(dict)
     seen = set()
-    for row in rows(visual, "predictions", filters=[("policy", "=", POLICY), ("model", "in", list(MODELS))]):
+    model_filter = [("policy", "=", POLICY), ("model", "in", list(models))]
+    for row in rows(visual, "predictions", filters=model_filter):
         pair_id, model = row["pair_id"], row["model"]
         pair = cohort[pair_id]
         keys = ("post_id", "discussion_id", "a_comment_id", "b_comment_id", "a_wins", "actual_winner_reply_id")
@@ -80,7 +99,7 @@ def load_predictions(visual):
     contributions = defaultdict(dict)
     for row in rows(visual, "feature_log_odds_contributions", [
         "pair_id", "model", "feature", "log_odds_contribution_actual_winner", "applied_model", "baseline_fallback",
-    ], [("policy", "=", POLICY), ("model", "in", list(MODELS))]):
+    ], model_filter):
         key = row["pair_id"], row["model"]
         if row["baseline_fallback"] or row["model"] != row["applied_model"]:
             continue
@@ -117,7 +136,7 @@ def load_predictions(visual):
         "predictions": predictions[pair_id], "argument": arguments[pair_id],
     } for pair_id, row in cohort.items()]
     registry = [{"id": model, "label": label, "coverage": sum(model in pair["predictions"] for pair in pairs)}
-                for model, label in MODELS.items()]
+                for model, label in models.items()]
     return pairs, registry, max_residual, incompatible
 
 
@@ -292,7 +311,130 @@ def demo_pair(pairs, replies):
     return {"pair": pair_id, "feature": feature}
 
 
-def build(heldout, output, ensemble_visual=None):
+def load_team_training(path):
+    with gzip.open(path, "rt", encoding="utf-8") as source:
+        data = json.load(source)
+    if data["dataset"] != "train" or data["policy"] != POLICY or not data["pairs"]:
+        raise ValueError("Expected the Gemini-complete training prediction export.")
+    for pair in data["pairs"]:
+        if not TEAM_MODELS.keys() <= pair["predictions"].keys():
+            raise ValueError(f"Training predictions are incomplete for {pair['id']}.")
+        pair["predictions"] = {model: pair["predictions"][model] for model in TEAM_MODELS}
+    data["models"] = [{"id": model, "label": label, "coverage": len(data["pairs"])}
+                      for model, label in TEAM_MODELS.items()]
+    data["defaultModels"] = ["H2", "H10"]
+    data["comparisonPresets"] = TEAM_PRESETS
+    return data
+
+
+def prediction_csv(pairs, *, training=False):
+    predictions = StringIO(newline="")
+    writer = csv.writer(predictions)
+    fields = [
+        "pair_id", "discussion_id", "reply_a_id", "reply_b_id", "length_regime",
+        "actual_winner_side", "model", "probability_a_wins", "probability_actual_winner",
+        "predicted_winner_side", "correctness_credit",
+    ]
+    if training:
+        fields.append("outer_fold")
+    writer.writerow(fields)
+    for pair in pairs:
+        for model, prediction in pair["predictions"].items():
+            row = [
+                pair["id"], pair["discussion"], pair["a"], pair["b"], pair["regime"],
+                "A" if pair["aWins"] else "B", model, prediction["a"], prediction["win"],
+                (prediction["side"] or "").upper(), prediction["credit"],
+            ]
+            if training:
+                row.append(pair["fold"])
+            writer.writerow(row)
+    return predictions.getvalue()
+
+
+def write_team_bundle(output, html, payload, data, training, heldout):
+    readme = f"""# Three-model comparison explorer
+
+Open `team-model-comparison.html` in a browser to use the explorer offline.
+Use **Dataset** to switch between the frozen held-out results and training
+out-of-fold predictions. Each training prediction was scored in its outer
+validation fold.
+
+The page calls the held-out pairs **Test pairs**. The data files and the database
+call them held-out (`heldout`).
+
+- `predictions.csv` and `training-predictions.csv` contain the predictions for
+  the held-out and training cohorts, respectively. A blank predicted winner
+  indicates a tie and earns 0.5 correctness credit. The training CSV includes
+  the outer fold.
+- `explorer-data.json` is the exact held-out dataset embedded in the HTML.
+- `results.db` opens in any SQLite client. Query `predictions` for model scores,
+  `pairs` for outcomes and outer folds, `annotation_runs` for scores, status,
+  and archived structured extractions and validated spans, and `discussions`
+  and `replies` for the original text. Join predictions to pairs on `split`
+  and `pair_id`. In this database, the split values are `train` and `heldout`.
+
+The data files identify the models by ID: H2 is Text measures (linguistic P6
+features, length, and timing), H3 is Argument structure (argumentative features
+only), and H10 is Combined (both sets). The data covers {len(data['pairs']):,}
+held-out pairs and {len(training['pairs']):,} training pairs under the Gemini-complete
+policy. The bundle includes original post and reply text for both cohorts. Use
+your team's private sharing channel.
+"""
+    bundle = output.with_name(f"{output.stem}-bundle.zip")
+    with TemporaryDirectory(dir=output.parent) as directory:
+        staging = Path(directory)
+        database = staging / "results.db"
+        write_database(database, {"heldout": data, "train": training}, {
+            "heldout": (heldout / "results.sqlite3", "heldout"),
+            "train": (heldout.parent / "full_training/results.sqlite3", "full"),
+        })
+        temporary_bundle = staging / bundle.name
+        with ZipFile(temporary_bundle, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr("team-model-comparison.html", html)
+            archive.writestr("explorer-data.json", payload)
+            archive.writestr("predictions.csv", prediction_csv(data["pairs"]))
+            archive.writestr("training-predictions.csv", prediction_csv(training["pairs"], training=True))
+            archive.write(database, "results.db")
+            archive.writestr("README.md", readme)
+        temporary_bundle.replace(bundle)
+    print(f"Built {bundle} with the offline explorer and its data.")
+
+
+def render(packed, training_data, *, team=False):
+    replacements = {
+        "DATA": packed, "TRAINING": training_data, "D3": (HERE / "vendor/d3.min.js").read_text(),
+        "D3_LICENSE": "<!-- D3 redistribution notice\n" + (HERE / "vendor/D3-LICENSE").read_text() + "-->",
+        "CSS": (HERE / "slide.css").read_text(), "APP": (HERE / "explorer.js").read_text(),
+        "INTRO": (HERE / "team_intro.html").read_text() if team else "",
+    }
+    page = (HERE / "slide.html").read_text()
+    if team:
+        page = page.replace("Multi-Model Comparison Explorer", TEAM_TITLE)
+        page = page.replace('<p id="comparison-subtitle">Test pairs</p>',
+                            f'<p id="comparison-subtitle" data-fixed>{TEAM_CREDITS}</p>')
+    return re.sub(r"<!-- (DATA|TRAINING|D3|D3_LICENSE|CSS|APP|INTRO) -->", lambda m: replacements[m[1]], page)
+
+
+def write_html(output, html):
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as target:
+        target.write(html)
+    Path(target.name).replace(output)
+
+
+def rebuild_from(source, output, *, team=False):
+    """Re-render the page from the current sources, reusing the data embedded in a built HTML file."""
+    html = source.read_text(encoding="utf-8")
+    blobs = {}
+    for name in ("heldout-data", "training-data"):
+        match = re.search(rf'<script id="{name}" type="application/octet-stream">([^<]*)</script>', html)
+        if match is None:
+            raise ValueError(f"{source} has no embedded {name} block.")
+        blobs[name] = match[1]
+    write_html(output, render(blobs["heldout-data"], blobs["training-data"], team=team))
+    print(f"Rebuilt {output} from the sources, reusing the data embedded in {source}.")
+
+
+def build(heldout, output, ensemble_visual=None, *, team=False):
     visual = heldout / "evaluation/visualization"
     manifest = json.loads((visual / "manifest.json").read_text())
     for name in ("pairs", "predictions", "feature_log_odds_contributions", "pair_argumentative_features",
@@ -308,31 +450,33 @@ def build(heldout, output, ensemble_visual=None):
     }.items():
         if digest(heldout / "prepared" / filename) != expected:
             raise ValueError(f"The prepared input fingerprint differs for {filename}.")
-    pairs, registry, residual, incompatible = load_predictions(visual)
+    pairs, registry, residual, incompatible = load_predictions(visual, TEAM_MODELS if team else MODELS)
+    if team:
+        missing = [model["id"] for model in registry if not model["coverage"]]
+        if missing:
+            raise ValueError(f"Team export is missing held-out predictions for {', '.join(missing)}.")
     discussions, replies, keys = load_sources(heldout, pairs)
     schedule = load_annotations(heldout, visual, discussions, replies, keys)
     validate_feature_provenance(pairs, replies)
     data = {"pairs": pairs, "posts": discussions, "replies": replies, "featureGroups": manifest["features"],
             "annotationSchedule": schedule, "tolerance": TOLERANCE, "demo": demo_pair(pairs, replies),
             "models": registry, "evaluationTotal": manifest["pairs"], "policy": POLICY}
-    packed = base64.b64encode(gzip.compress(json.dumps(
-        data, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
-    ).encode(), mtime=0)).decode()
-    if ensemble_visual is None:
-        default = heldout.parent / "full_training/predictive/ensembles/visualization.json.gz"
-        ensemble_visual = default if default.is_file() else None
-    training_data = base64.b64encode(ensemble_visual.read_bytes()).decode() if ensemble_visual else ""
-    replacements = {
-        "DATA": packed, "TRAINING": training_data, "D3": (HERE / "vendor/d3.min.js").read_text(),
-        "D3_LICENSE": "<!-- D3 redistribution notice\n" + (HERE / "vendor/D3-LICENSE").read_text() + "-->",
-        "CSS": (HERE / "slide.css").read_text(), "APP": (HERE / "explorer.js").read_text(),
-    }
-    html = re.sub(r"<!-- (DATA|TRAINING|D3|D3_LICENSE|CSS|APP) -->", lambda m: replacements[m[1]],
-                  (HERE / "slide.html").read_text())
+    if team:
+        data["comparisonPresets"] = TEAM_PRESETS
+    payload = encode_json(data).encode()
+    packed = base64.b64encode(gzip.compress(payload, mtime=0)).decode()
+    default_training = heldout.parent / "full_training/predictive/ensembles/visualization.json.gz"
+    if team:
+        training = load_team_training(ensemble_visual or default_training)
+        training_data = base64.b64encode(gzip.compress(encode_json(training).encode(), mtime=0)).decode()
+    else:
+        ensemble_visual = ensemble_visual or (default_training if default_training.is_file() else None)
+        training_data = base64.b64encode(ensemble_visual.read_bytes()).decode() if ensemble_visual else ""
+    html = render(packed, training_data, team=team)
     output.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as target:
-        target.write(html)
-    Path(target.name).replace(output)
+    if team:
+        write_team_bundle(output, html, payload, data, training, heldout)
+    write_html(output, html)
     print(f"Built {output} with {len(pairs)} pairs and {len(discussions)} discussions.")
     print(f"Maximum log-odds reconstruction residual: {residual:.3g}.")
     if incompatible:
@@ -342,7 +486,14 @@ def build(heldout, output, ensemble_visual=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--heldout", type=Path, default=HELDOUT)
-    parser.add_argument("--output", type=Path, default=HERE / "index.html")
+    parser.add_argument("--output", type=Path, help="Override the output HTML path.")
     parser.add_argument("--ensemble-visual", type=Path, help="Explicit path to the training-only visualization.json.gz.")
+    parser.add_argument("--team", action="store_true", help="Bundle the explorer and SQLite results for H2, H3, and H10.")
+    parser.add_argument("--reuse-data", type=Path, metavar="HTML",
+                        help="Skip the exports and reuse the data embedded in an already built HTML file.")
     options = parser.parse_args()
-    build(options.heldout, options.output, options.ensemble_visual)
+    output = options.output or (TEAM_OUTPUT if options.team else HERE / "index.html")
+    if options.reuse_data:
+        rebuild_from(options.reuse_data, output, team=options.team)
+    else:
+        build(options.heldout, output, options.ensemble_visual, team=options.team)

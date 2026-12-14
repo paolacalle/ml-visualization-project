@@ -1,0 +1,4 @@
+annotation_database,phase,model_left,model_right,shared_successful_replies
+project/llm_argumentative_experiment/data/results/extractions.sqlite3,smoke_test,gpt,qwen,6
+project/llm_argumentative_experiment/data/results/smoke_v1_baseline/extractions.sqlite3,smoke_test,gpt,qwen,6
+project/llm_argumentative_experiment/data/results/smoke_v2/smoke/results.sqlite3,smoke_test,gemini,gpt,17
